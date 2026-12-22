@@ -41,6 +41,7 @@ targets:
         UIBackgroundModes: [audio, voip]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSMicrophoneUsageDescription: Ari listens to you during a call.
+        NSCameraUsageDescription: Ari does not use the camera.   # Apple asks for this because LiveKit can
         NSLocalNetworkUsageDescription: Ari's server is on your home network.
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
