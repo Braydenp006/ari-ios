@@ -27,6 +27,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: App/Ari.entitlements
+      properties:
+        aps-environment: production
     info:
       path: App/Info.plist
       properties:
@@ -38,10 +42,11 @@ targets:
           - CFBundleURLName: com.braydenp.ari
             CFBundleURLSchemes: [ari]
         UILaunchScreen: {}
-        UIBackgroundModes: [audio, voip]
+        UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSMicrophoneUsageDescription: Ari listens to you during a call.
-        NSCameraUsageDescription: Ari does not use the camera.   # Apple asks for this because LiveKit can
+        NSMicrophoneUsageDescription: Ari listens to you while you talk.
+        NSCameraUsageDescription: Used when you take a photo for a chat.
+        NSFaceIDUsageDescription: Confirms it's you before Ari does something risky.
         NSLocalNetworkUsageDescription: Ari's server is on your home network.
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}

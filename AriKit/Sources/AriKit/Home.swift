@@ -32,11 +32,42 @@ public struct Home: Codable, Equatable, Sendable {
         return numbers[0] == 10 || (numbers[0] == 192 && numbers[1] == 168) || (numbers[0] == 172 && (16...31).contains(numbers[1]))
     }
 
-    /// Asks for one call. The answer is a `Ticket`.
-    public var callRequest: URLRequest {
-        var request = URLRequest(url: URL(string: "http://\(host):\(port)/call")!, timeoutInterval: 8)
-        request.httpMethod = "POST"
+    /// Open WebUI, which the app shows as its chats.
+    public var chats: URL { URL(string: "http://\(host):3000/")! }
+
+    public func chat(_ id: String) -> URL { chats.appendingPathComponent("c").appendingPathComponent(id) }
+
+    /// The chat a page of Open WebUI is showing, if any: http://host:3000/c/<id>
+    public func chatID(in url: URL?) -> String? {
+        guard let url, url.host == host, url.port == 3000, url.pathComponents.count == 3, url.pathComponents[1] == "c" else { return nil }
+        let id = url.pathComponents[2]
+        return UUID(uuidString: id) == nil ? nil : id.lowercased()
+    }
+
+    /// Asks to talk, in an old chat or a new one. The answer is a `Ticket`.
+    public func talk(in chat: String?) -> URLRequest { request("call", chat.map { ["chat": $0] } ?? [:]) }
+
+    public var openApprovals: URLRequest { request("approvals") }
+
+    /// The signature comes from the Face ID key and covers `Approval.signedText`. Saying no needs none.
+    public func answer(_ approval: Approval, signature: Data?) -> URLRequest {
+        var body = ["id": approval.id, "answer": signature == nil ? "no" : "yes"]
+        body["signature"] = signature?.base64EncodedString()
+        return request("approvals", body)
+    }
+
+    public func register(faceKey: Data) -> URLRequest { request("device", ["face": faceKey.base64EncodedString()]) }
+
+    public func register(pushToken: Data) -> URLRequest { request("device", ["push": pushToken.map { String(format: "%02x", $0) }.joined()]) }
+
+    private func request(_ path: String, _ body: [String: String]? = nil) -> URLRequest {
+        var request = URLRequest(url: URL(string: "http://\(host):\(port)/\(path)")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(body)
+        }
         return request
     }
 
@@ -49,6 +80,7 @@ public struct Home: Codable, Equatable, Sendable {
             else { throw CallProblem.oddAnswer }
             return ticket
         case 401: throw CallProblem.notPaired
+        case 404: throw CallProblem.noChat
         case 503: throw CallProblem.starting
         default: throw CallProblem.oddAnswer
         }
@@ -60,17 +92,29 @@ public struct Ticket: Decodable, Equatable, Sendable {
     public let token: String
 }
 
+/// Something Ari wants to do that needs a yes.
+public struct Approval: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let text: String
+    public let at: Int
+
+    /// Must match signed_text in approve/phone.py on the server.
+    public var signedText: Data { Data(["ari-approve", id, title, text].joined(separator: "\n").utf8) }
+}
+
 public enum CallProblem: Error, Equatable {
-    case notPaired, starting, oddAnswer, unreachable, noMicrophone, dropped
+    case notPaired, noChat, starting, oddAnswer, unreachable, noMicrophone, dropped
 
     public var text: String {
         switch self {
         case .notPaired: "Ari doesn't know this phone. Pair it again."
+        case .noChat: "Ari can't open that chat. Start a new one."
         case .starting: "Ari is still starting. Try again in a few seconds."
         case .oddAnswer: "Ari's server gave an answer I didn't expect."
         case .unreachable: "Can't reach Ari. Is WireGuard on?"
         case .noMicrophone: "Ari can't hear you. Allow the microphone in Settings."
-        case .dropped: "The call dropped."
+        case .dropped: "The connection dropped."
         }
     }
 }

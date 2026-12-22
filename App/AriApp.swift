@@ -3,24 +3,96 @@ import SwiftUI
 
 @main
 struct AriApp: App {
-    @StateObject private var calls = CallManager.shared
-    @State private var home = HomeStore.load()
-    @State private var offered: Home?
+    @UIApplicationDelegateAdaptor private var notifications: Notifications
+    @StateObject private var ari = Ari.shared
 
     var body: some Scene {
         WindowGroup {
-            CallView(calls: calls, home: home, pair: { offered = $0 })
-                .preferredColorScheme(.dark)
-                .onOpenURL { offered = Home(link: $0.absoluteString) }
-                .alert("Pair with Ari?", isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }), presenting: offered) { new in
-                    Button("Pair") {
-                        HomeStore.save(new)
-                        home = new
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: { new in
-                    Text("Calls will go to \(new.host). Only continue if you just asked for this on your own server.")
+            Group {
+                if let home = ari.home {
+                    MainView(home: home).id(home.host)
+                } else {
+                    PairView()
                 }
+            }
+            .tint(.gold)
+            .preferredColorScheme(.dark)
+            .onOpenURL { ari.offered = Home(link: $0.absoluteString) }
+            .alert("Pair with Ari?", isPresented: Binding(get: { ari.offered != nil }, set: { if !$0 { ari.offered = nil } }), presenting: ari.offered) { new in
+                Button("Pair") { Task { await ari.pair(new) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { new in
+                Text("Ari will use the server at \(new.host). Only continue if you just asked for this on your own server.")
+            }
+            .alert("Ari", isPresented: Binding(get: { ari.problem != nil }, set: { if !$0 { ari.problem = nil } })) {
+                Button("OK") {}
+            } message: {
+                Text(ari.problem ?? "")
+            }
         }
+    }
+}
+
+extension Color {
+    static let gold = Color(red: 0.886, green: 0.698, blue: 0.329)
+}
+
+/// Which server this phone belongs to, and what's waiting for a yes.
+@MainActor
+final class Ari: ObservableObject {
+    static let shared = Ari()
+
+    @Published private(set) var home = HomeStore.load()
+    @Published private(set) var approvals: [Approval] = []
+    @Published var showApprovals = false
+    @Published var chatToOpen: String?   // from a notification
+    @Published var offered: Home?
+    @Published var problem: String?
+
+    func pair(_ new: Home) async {
+        do {
+            guard try await send(new.register(faceKey: FaceKey.create())) == 200 else {
+                problem = "The server didn't accept this phone. Run pair.py again and scan the new code within 10 minutes."
+                return
+            }
+            HomeStore.save(new)
+            home = new
+            await Notifications.ask()
+        } catch {
+            problem = "Pairing didn't work. Check that WireGuard is on and Face ID is set up.\n\n\(error.localizedDescription)"
+        }
+    }
+
+    func refresh() async {
+        guard let home, let (data, answer) = try? await URLSession.shared.data(for: home.openApprovals), (answer as? HTTPURLResponse)?.statusCode == 200,
+              let list = try? JSONDecoder().decode([Approval].self, from: data) else { return }
+        if approvals != list { approvals = list }
+    }
+
+    func answer(_ approval: Approval, yes: Bool) async {
+        guard let home else { return }
+        do {
+            let signature = yes ? try await FaceKey.sign(approval.signedText, reason: approval.title) : nil
+            switch try await send(home.answer(approval, signature: signature)) {
+            case 200: break
+            case 410: problem = "Too late, that request has expired."
+            default: problem = "The server refused that approval. Pair this phone again with pair.py."
+            }
+        } catch let error as URLError {
+            problem = "That didn't reach Ari, so nothing was approved. Is WireGuard on?\n\n\(error.localizedDescription)"
+        } catch {
+            problem = "Face ID didn't go through, so nothing was approved."
+        }
+        await refresh()
+        if approvals.isEmpty { showApprovals = false }
+    }
+
+    func register(pushToken: Data) async {
+        guard let home else { return }
+        _ = try? await send(home.register(pushToken: pushToken))
+    }
+
+    private func send(_ request: URLRequest) async throws -> Int {
+        (try await URLSession.shared.data(for: request).1 as? HTTPURLResponse)?.statusCode ?? 0
     }
 }
