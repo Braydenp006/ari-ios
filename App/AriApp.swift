@@ -6,6 +6,8 @@ struct AriApp: App {
     @UIApplicationDelegateAdaptor private var notifications: Notifications
     @StateObject private var ari = Ari.shared
 
+    init() { Look.apply() }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -33,19 +35,17 @@ struct AriApp: App {
     }
 }
 
-extension Color {
-    static let gold = Color(red: 0.886, green: 0.698, blue: 0.329)
-}
-
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
+    enum Page: String { case inbox, desktop, dashboard }
+
     static let shared = Ari()
 
     @Published private(set) var home = HomeStore.load()
     @Published private(set) var approvals: [Approval] = []
     @Published private(set) var notices: [Notice] = []
-    @Published var showInbox = false
+    @Published var page: Page?
     @Published var preview: PreviewID?
     @Published var chatToOpen: String?   // from a notification
     @Published var offered: Home?
@@ -74,14 +74,21 @@ final class Ari: ObservableObject {
     /// `place` is what a notification or message points at.
     func open(_ place: String) {
         if let id = PreviewID(place) {
-            showInbox = false
+            page = nil
             preview = id
         } else if UUID(uuidString: place) != nil {
-            showInbox = false
+            page = nil
             chatToOpen = place
         } else {
-            showInbox = true
+            page = .inbox
         }
+    }
+
+    func clear(_ old: [Notice]) async {
+        guard let home else { return }
+        notices.removeAll { old.contains($0) }   // at once; it comes back if the server didn't get it
+        if (try? await send(home.clear(old))) != 200 { problem = "That didn't reach Ari, so nothing was cleared." }
+        await refresh()
     }
 
     func fetch<T: Decodable>(_ request: URLRequest) async -> T? {

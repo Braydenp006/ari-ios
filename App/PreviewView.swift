@@ -12,37 +12,47 @@ struct PreviewView: View {
     @State private var problem: String?
     @ObservedObject private var ari = Ari.shared
 
+    @State private var changing = false      // a new version is on its way
+
     private var shown: Made.Version? { about.flatMap { version >= 1 && version <= $0.versions.count ? $0.versions[version - 1] : nil } }
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
                 if version > 0 {
                     PreviewPage(home: home, id: id, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
                 } else if let problem {
                     ContentUnavailableView(problem, systemImage: "photo")
                 } else {
-                    ProgressView()
+                    ProgressView().frame(maxHeight: .infinity)
                 }
+                if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.top, 8) }
+                HStack(spacing: 8) {
+                    Button("Discard") { answer(false) }.buttonStyle(.ledger(.danger, wide: true))
+                    Button("Talk") {
+                        ari.preview = nil
+                        Task { if Talk.shared.isOn { Talk.shared.showing = true } else { await Talk.shared.start(in: nil) } }
+                    }
+                    .buttonStyle(.ledger(wide: true))
+                    Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }
+                        .buttonStyle(.ledger(.main, wide: true))
+                        .disabled(shown?.answer == "approved")
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 10)
+                .disabled(shown == nil)
+                TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
             }
+            .background(.black)
             .navigationTitle(about?.title ?? "Preview")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { if let saved { ShareLink(item: saved) } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { ari.preview = nil } }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Discard", role: .destructive) { answer(false) }.tint(.red)
-                    Spacer()
-                    Button("Change") {
-                        ari.preview = nil
-                        Task { if Talk.shared.isOn { Talk.shared.showing = true } else { await Talk.shared.start(in: nil) } }
-                    }
-                    Spacer()
-                    Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }.bold().disabled(shown?.answer == "approved")
-                }
             }
         }
         .task(id: id) { await load() }
+        .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
         .onChange(of: version) { Task { await fetchFile() } }
     }
@@ -54,7 +64,29 @@ struct PreviewView: View {
         }
         about = new
         version = new.versions.count   // the newest
+        changing = new.isBeingMade
         await fetchFile()
+    }
+
+    /// Straight to the image model, based on the version on screen.
+    private func change(_ text: String) async -> Bool {
+        guard (try? await ari.send(home.change(id, version: version, to: text))) == 200 else {
+            ari.problem = "That didn't work. If a version is still being made, wait for it and try again."
+            return false
+        }
+        changing = true
+        return true
+    }
+
+    /// Until the new version is there, or it failed.
+    private func wait() async {
+        while changing, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let new: Made = await ari.fetch(home.about(id)), !new.isBeingMade else { continue }
+            if new.versions.count == about?.versions.count { ari.problem = "That change didn't work. Try saying it differently." }
+            Task { await load() }   // on its own: this task is cancelled as soon as `changing` turns false
+            return
+        }
     }
 
     /// For the share button, which can also save it to Photos.

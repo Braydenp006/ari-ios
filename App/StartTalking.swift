@@ -20,6 +20,7 @@ struct StartTalking: AppIntent {
 struct AriShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: StartTalking(), phrases: [   // Apple wants the app's name in every one
+            "\(.applicationName)",
             "\(.applicationName) you there", "\(.applicationName) are you there", "Are you there \(.applicationName)",
             "\(.applicationName) awake", "\(.applicationName) are you awake", "\(.applicationName) wake up",
             "\(.applicationName) what's up", "What's up \(.applicationName)",

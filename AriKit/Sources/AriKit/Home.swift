@@ -65,6 +65,19 @@ public struct Home: Codable, Equatable, Sendable {
 
     public var recentNotices: URLRequest { request("notices") }
 
+    public func clear(_ notices: [Notice]) -> URLRequest { request("notices/clear", ["ids": notices.map(\.id)]) }
+
+    /// Pages the server draws. They take the Open WebUI login.
+    public var desktop: URL { URL(string: "http://\(host):\(port)/desktop/")! }
+    public var dashboard: URL { URL(string: "http://\(host):\(port)/dashboard/")! }
+
+    public func thumbnail(of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/thumb") }
+
+    /// A typed change to one version. It becomes the next version.
+    public func change(_ preview: PreviewID, version: Int, to text: String) -> URLRequest {
+        request("preview/\(preview.id)/change", ["version": version, "text": text])
+    }
+
     public func page(of preview: PreviewID, version: Int) -> URL { URL(string: "http://\(host):\(port)/preview/\(preview.id)?v=\(version)")! }
 
     public func about(_ preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/info") }
@@ -171,6 +184,9 @@ public struct Made: Decodable, Equatable, Sendable {
 
     public let title: String
     public let versions: [Version]
+    public let making: String?   // "being made", why the last one failed, or empty
+
+    public var isBeingMade: Bool { making == "being made" }
 }
 
 public enum CallProblem: Error, Equatable {

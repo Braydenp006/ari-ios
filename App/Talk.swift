@@ -113,6 +113,13 @@ final class Talk: NSObject, ObservableObject {
         _ = try? await room.localParticipant.sendText(looking, for: "ari.looking")
     }
 
+    /// Typing in the same conversation. Ari still answers out loud.
+    func type(_ text: String) async -> Bool {
+        guard let room, state == .live, (try? await room.localParticipant.sendText(text, for: "lk.chat")) != nil else { return false }
+        show(UUID().uuidString, mine: true, text)
+        return true
+    }
+
     /// Ari sees it with the next thing you say.
     func send(_ image: UIImage) async {
         guard let room, state == .live else { return }

@@ -11,19 +11,20 @@ struct MainView: View {
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
-        case talk, inbox
+        case talk
+        case page(Ari.Page)
         case preview(PreviewID)
 
         var id: String {
             switch self {
             case .talk: "talk"
-            case .inbox: "inbox"
+            case .page(let page): page.rawValue
             case .preview(let id): id.id
             }
         }
     }
 
-    private var wanted: Sheet? { ari.preview.map(Sheet.preview) ?? (ari.showInbox ? .inbox : talk.showing ? .talk : nil) }
+    private var wanted: Sheet? { ari.preview.map(Sheet.preview) ?? ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
@@ -35,7 +36,7 @@ struct MainView: View {
                     if chats.failed {
                         VStack(spacing: 16) {
                             Text(CallProblem.unreachable.text)
-                            Button("Try again") { chats.retry() }.buttonStyle(.borderedProminent)
+                            Button("Try again") { chats.retry() }.buttonStyle(.ledger(.main))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.black)
@@ -47,7 +48,9 @@ struct MainView: View {
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
-            case .inbox: InboxView(ari: ari)
+            case .page(.inbox): InboxView(ari: ari)
+            case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari)
+            case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
             case .preview(let id): PreviewView(home: chats.home, id: id)
             }
         }
@@ -71,32 +74,35 @@ struct MainView: View {
     /// Swiped away: that's the one on top. When the app switched sheets itself, `sheet` is already the next one.
     private func closed() {
         guard sheet == nil else { return }
-        if ari.preview != nil { ari.preview = nil } else if ari.showInbox { ari.showInbox = false } else { talk.showing = false }
+        if ari.preview != nil { ari.preview = nil } else if ari.page != nil { ari.page = nil } else { talk.showing = false }
         sheet = wanted
     }
 
     private var bar: some View {
         HStack {
-            Button { ari.showInbox = true } label: {
-                Image(systemName: ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill").font(.title3)
-            }
-            .accessibilityLabel(ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve")
+            icon(ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill", ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve", .inbox)
+            icon("display", "Desktop", .desktop)
+            icon("gauge.with.dots.needle.33percent", "Dashboard", .dashboard)
             Spacer()
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }
             } label: {
-                Label(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk in this chat", systemImage: "waveform").font(.headline)
+                Label(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk here", systemImage: "waveform")
             }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(.black)
+            .buttonStyle(.ledger(.main))
             if talk.isOn {
-                Button { Task { await talk.end() } } label: { Image(systemName: "xmark.circle.fill").font(.title2) }
-                    .tint(.red)
+                Button { Task { await talk.end() } } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.ledger(.danger))
                     .accessibilityLabel("End")
             }
         }
         .padding(.horizontal)
         .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+
+    private func icon(_ image: String, _ name: String, _ page: Ari.Page) -> some View {
+        Button { ari.page = page } label: { Image(systemName: image).font(.title3).frame(width: 44, height: 44) }.accessibilityLabel(name)
     }
 }
 
@@ -115,7 +121,7 @@ struct PairView: View {
                     Ari.shared.offered = link
                 }
             }
-            if badLink { Text("That isn't a pairing link.").foregroundStyle(.red) }
+            if badLink { Text("That isn't a pairing link.").foregroundStyle(Color.warning) }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)

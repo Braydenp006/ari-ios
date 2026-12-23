@@ -105,3 +105,17 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(home.share(Data([1]), name: "a b&c.pdf").url?.absoluteString == "http://192.168.2.9:8112/share?name=a%20b%26c.pdf")
     #expect(home.share(Data([1]), name: "a b&c.pdf").value(forHTTPHeaderField: "Authorization") == "Bearer \(key)")
 }
+
+@Test func typesAndClears() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    let id = try #require(PreviewID("preview/21b783247316966e"))
+    let change = home.change(id, version: 2, to: "make it red")
+    #expect(change.url?.path == "/preview/21b783247316966e/change" && change.httpMethod == "POST")
+    #expect(try json(change)["text"] as? String == "make it red" && json(change)["version"] as? Int == 2)
+    #expect(home.thumbnail(of: id).url?.path == "/preview/21b783247316966e/thumb")
+    let notices = try JSONDecoder().decode([Notice].self, from: Data(#"[{"id":"a","title":"t","message":"m","open":"","at":1}]"#.utf8))
+    #expect(try json(home.clear(notices))["ids"] as? [String] == ["a"])
+    #expect(home.desktop.absoluteString == "http://192.168.2.9:8112/desktop/" && home.dashboard.path.hasPrefix("/dashboard"))
+    let made = try JSONDecoder().decode(Made.self, from: Data(#"{"title":"Boat","versions":[],"making":"being made"}"#.utf8))
+    #expect(made.isBeingMade)
+}
