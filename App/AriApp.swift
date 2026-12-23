@@ -19,7 +19,9 @@ struct AriApp: App {
             }
             .tint(.gold)
             .preferredColorScheme(.dark)
-            .onOpenURL { ari.offered = Home(link: $0.absoluteString) }
+            .onOpenURL { link in
+                if let chat = Home.chat(inLink: link) { ari.open(chat) } else { ari.offered = Home(link: link.absoluteString) }
+            }
             .alert("Pair with Ari?", isPresented: Binding(get: { ari.offered != nil }, set: { if !$0 { ari.offered = nil } }), presenting: ari.offered) { new in
                 Button("Pair") { Task { await ari.pair(new) } }
                 Button("Cancel", role: .cancel) {}
@@ -48,6 +50,7 @@ final class Ari: ObservableObject {
     @Published var page: Page?
     @Published var preview: PreviewID?
     @Published var chatToOpen: String?   // from a notification
+    @Published var talkIn: String?       // the same, with its Talk button
     @Published var offered: Home?
     @Published var problem: String?
 
@@ -59,6 +62,7 @@ final class Ari: ObservableObject {
             }
             HomeStore.save(new)
             home = new
+            if let callToken { await register(callToken: callToken) }
             await Notifications.ask()
         } catch {
             problem = "Pairing didn't work. Check that WireGuard is on and Face ID is set up.\n\n\(error.localizedDescription)"
@@ -78,6 +82,8 @@ final class Ari: ObservableObject {
             preview = id
         } else if UUID(uuidString: place) != nil {
             page = nil
+            preview = nil   // these would cover the chat
+            Talk.shared.showing = false
             chatToOpen = place
         } else {
             page = .inbox
@@ -116,6 +122,14 @@ final class Ari: ObservableObject {
     func register(pushToken: Data) async {
         guard let home else { return }
         _ = try? await send(home.register(pushToken: pushToken))
+    }
+
+    private var callToken: Data?   // it can come before the phone is paired
+
+    func register(callToken: Data) async {
+        self.callToken = callToken
+        guard let home else { return }
+        _ = try? await send(home.register(callToken: callToken))
     }
 
     func send(_ request: URLRequest) async throws -> Int {

@@ -44,8 +44,29 @@ public struct Home: Codable, Equatable, Sendable {
         return UUID(uuidString: id) == nil ? nil : id.lowercased()
     }
 
-    /// Asks to talk, in an old chat or a new one. The answer is a `Ticket`.
-    public func talk(in chat: String?) -> URLRequest { request("call", chat.map { ["chat": $0] } ?? [:]) }
+    /// Asks to talk, in an old chat or a new one. The answer is a `Ticket`. `rang`: Ari called, so it speaks first.
+    public func talk(in chat: String?, rang: Bool = false) -> URLRequest {
+        var body: [String: Any] = [:]
+        body["chat"] = chat
+        if rang { body["rang"] = true }
+        return request("call", body)
+    }
+
+    /// ari://chat/<id>, from the Lock Screen.
+    public static func chat(inLink link: URL) -> String? {
+        guard link.scheme?.lowercased() == "ari", link.host == "chat", UUID(uuidString: link.lastPathComponent) != nil else { return nil }
+        return link.lastPathComponent.lowercased()
+    }
+
+    /// Typed into a notification. The answer comes back as the next one.
+    public func reply(in chat: String, _ text: String) -> URLRequest { request("reply", ["id": chat, "text": text]) }
+
+    /// Agents at work now, as a list of `Working`.
+    public var agents: URLRequest { request("agents") }
+    public func follow(_ agent: String, pushToken: Data) -> URLRequest { request("agents/follow", ["id": agent, "token": Self.hex(pushToken)]) }
+    public func stop(_ agent: String) -> URLRequest { request("dashboard/stop", ["id": agent]) }
+
+    private static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 
     public var openApprovals: URLRequest { request("approvals") }
 
@@ -60,15 +81,22 @@ public struct Home: Codable, Equatable, Sendable {
 
     /// Also says that this version of the app can show messages, so they stop going through ntfy.
     public func register(pushToken: Data) -> URLRequest {
-        request("device", ["push": pushToken.map { String(format: "%02x", $0) }.joined(), "notices": true])
+        request("device", ["push": Self.hex(pushToken), "notices": true])
     }
+
+    /// Apple's address for ringing this phone.
+    public func register(callToken: Data) -> URLRequest { request("device", ["voip": Self.hex(callToken)]) }
 
     public var recentNotices: URLRequest { request("notices") }
 
     public func clear(_ notices: [Notice]) -> URLRequest { request("notices/clear", ["ids": notices.map(\.id)]) }
+    public func clear(notice id: String) -> URLRequest { request("notices/clear", ["ids": [id]]) }
 
     /// Pages the server draws. They take the Open WebUI login.
     public var desktop: URL { URL(string: "http://\(host):\(port)/desktop/")! }
+    /// The chat under the desktop. The server remembers which one it is.
+    public var desktopChat: URLRequest { request("desktop/chat") }
+    public func attachToDesktop(_ chat: String?) -> URLRequest { request("desktop/chat", ["id": chat as Any? ?? NSNull()]) }
     public var dashboard: URL { URL(string: "http://\(host):\(port)/dashboard/")! }
 
     public func thumbnail(of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/thumb") }
@@ -82,7 +110,7 @@ public struct Home: Codable, Equatable, Sendable {
 
     public func about(_ preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/info") }
 
-    public func file(_ version: Made.Version, of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/\(version.file)") }
+    public func file(_ version: Made.Version, of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/\(version.export)") }
 
     /// The fingerprint ties the answer to the exact file that was on screen.
     public func answer(_ preview: PreviewID, version: Int, sha256: String, approved: Bool) -> URLRequest {
@@ -97,12 +125,16 @@ public struct Home: Codable, Equatable, Sendable {
         return (id, version.flatMap { Int($0) })
     }
 
-    /// Something shared from another app: a link or text, or a file with its name.
-    public func share(_ data: Data, name: String? = nil) -> URLRequest {
+    /// Every chat's name, for picking one.
+    public var everyChat: URLRequest { request("desktop/chats") }
+
+    /// Something shared from another app: a link or text, or a file with its name. With a chat, it's added there as a reference.
+    public func share(_ data: Data, name: String? = nil, to chat: String? = nil) -> URLRequest {
         var request = request("share")
-        if let name {
+        let more = [("name", name), ("chat", chat)].compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
+        if !more.isEmpty {
             var parts = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
-            parts.queryItems = [URLQueryItem(name: "name", value: name)]
+            parts.queryItems = more
             request.url = parts.url
         }
         request.httpMethod = "POST"
@@ -136,6 +168,16 @@ public struct Home: Codable, Equatable, Sendable {
         default: throw CallProblem.oddAnswer
         }
     }
+}
+
+/// An agent that's busy.
+public struct Working: Decodable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let what: String
+    public let doing: String   // a general word, such as "Searching"
+    public let since: Int
+    public let chat: String?
 }
 
 public struct Ticket: Decodable, Equatable, Sendable {
@@ -175,11 +217,21 @@ public struct PreviewID: Hashable, Identifiable, Sendable {
 }
 
 /// Something Ari made. Every version stays.
+public struct ChatName: Decodable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+}
+
 public struct Made: Decodable, Equatable, Sendable {
     public struct Version: Decodable, Equatable, Sendable {
         public let file: String
         public let sha256: String
         public let answer: String?
+
+        public var isPart: Bool { file.hasSuffix(".glb") }
+        public var isVideo: Bool { file.hasSuffix(".mp4") }
+        /// What you save or share: a part as STL, which slicers read.
+        public var export: String { isPart ? file.replacingOccurrences(of: ".glb", with: ".stl") : file }
     }
 
     public let title: String
@@ -203,4 +255,9 @@ public enum CallProblem: Error, Equatable {
         case .dropped: "The connection dropped."
         }
     }
+}
+
+/// What the server says about the chat under the desktop. No ID means the next message starts a new one.
+public struct DesktopChat: Decodable, Sendable {
+    public let id: String?
 }

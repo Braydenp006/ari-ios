@@ -49,12 +49,16 @@ struct MainView: View {
             switch which {
             case .talk: TalkView(talk: talk)
             case .page(.inbox): InboxView(ari: ari)
-            case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari)
+            case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
             case .preview(let id): PreviewView(home: chats.home, id: id)
             }
         }
-        .onChange(of: wanted, initial: true) { _, now in sheet = now }
+        .onChange(of: wanted, initial: true) { _, now in
+            var how = Transaction()
+            how.disablesAnimations = now == .talk && talk.big   // Siri opened the app: go straight there
+            withTransaction(how) { sheet = now }
+        }
         .onChange(of: talk.isOn) { _, on in
             if !on, let chat = talk.chat { chats.show(chat) }   // what was said is in the chat now
         }
@@ -63,9 +67,21 @@ struct MainView: View {
             chats.show(chat)
             ari.chatToOpen = nil
         }
+        .onChange(of: phase == .active && ari.talkIn != nil, initial: true) { _, ready in   // the microphone needs the app on screen
+            guard ready, let chat = ari.talkIn else { return }
+            ari.talkIn = nil
+            Task {
+                if talk.isOn, talk.chat != chat { await talk.end() }
+                if talk.isOn { talk.showing = true } else { await talk.start(in: chat) }
+            }
+        }
+        .onChange(of: phase) { _, now in
+            if now == .inactive { Task { await Agents.shared.refresh(leaving: true) } }   // the last moment iOS allows it
+        }
         .task(id: phase) {
             while phase == .active, !Task.isCancelled {
                 await ari.refresh()
+                await Agents.shared.refresh()
                 try? await Task.sleep(for: .seconds(10))
             }
         }

@@ -18,10 +18,11 @@ targets:
   Ari:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources: [App, Shared, Both]
     dependencies:
       - target: AriNotice
       - target: AriShare
+      - target: AriWidget
       - package: AriKit
       - package: LiveKit
     settings:
@@ -33,6 +34,7 @@ targets:
       path: App/Ari.entitlements
       properties:
         aps-environment: production
+        com.apple.developer.usernotifications.time-sensitive: true   # urgent messages get through a Focus
         keychain-access-groups: &pairing [$(AppIdentifierPrefix)com.braydenp.ari]   # shared with the two extensions
     info:
       path: App/Info.plist
@@ -45,8 +47,10 @@ targets:
           - CFBundleURLName: com.braydenp.ari
             CFBundleURLSchemes: [ari]
         UILaunchScreen: {}
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, voip]   # voip: Ari can ring this phone
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
         NSMicrophoneUsageDescription: Ari listens to you while you talk.
         NSCameraUsageDescription: Used when you take a photo for a chat.
         NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
@@ -55,6 +59,23 @@ targets:
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
         ITSAppUsesNonExemptEncryption: false   # only standard encryption: WebRTC's and iOS's own
+  AriWidget:   # the Talk button outside the app, and agents on the Lock Screen
+    type: app-extension
+    platform: iOS
+    sources: [WidgetExtension, Both]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari.widget
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET
+    info:
+      path: WidgetExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Ari
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   AriNotice:
     type: app-extension
     platform: iOS

@@ -20,7 +20,7 @@ struct PreviewView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if version > 0 {
-                    PreviewPage(home: home, id: id, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
+                    PreviewPage(home: home, id: id, spins: shown?.isPart == true, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
                 } else if let problem {
                     ContentUnavailableView(problem, systemImage: "photo")
                 } else {
@@ -41,7 +41,9 @@ struct PreviewView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 10)
                 .disabled(shown == nil)
-                TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
+                if shown?.isVideo != true {   // a video is changed in its chat, by the agent that made it
+                    TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
+                }
             }
             .background(.black)
             .navigationTitle(about?.title ?? "Preview")
@@ -95,7 +97,7 @@ struct PreviewView: View {
         let asked = version
         await Talk.shared.look(at: id, version: asked)
         guard let shown, let (data, answer) = try? await URLSession.shared.data(for: home.file(shown, of: id)), (answer as? HTTPURLResponse)?.statusCode == 200 else { return }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.id)-\(shown.file)")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.id)-\(shown.export)")
         guard (try? data.write(to: file)) != nil, asked == version else { return }
         saved = file
     }
@@ -117,13 +119,15 @@ struct PreviewView: View {
 private struct PreviewPage: UIViewRepresentable {
     let home: Home
     let id: PreviewID
+    let spins: Bool   // a 3D part needs the server's viewer script; the page can't run any other
     @Binding var version: Int
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let setup = WKWebViewConfiguration()
-        setup.defaultWebpagePreferences.allowsContentJavaScript = false
+        setup.defaultWebpagePreferences.allowsContentJavaScript = spins
+        setup.allowsInlineMediaPlayback = true
         let web = WKWebView(frame: .zero, configuration: setup)
         web.navigationDelegate = context.coordinator
         web.isOpaque = false

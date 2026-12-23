@@ -103,6 +103,7 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let link = home.share(Data("https://example.com".utf8))
     #expect(link.url?.absoluteString == "http://192.168.2.9:8112/share" && link.httpMethod == "POST" && link.httpBody == Data("https://example.com".utf8))
     #expect(home.share(Data([1]), name: "a b&c.pdf").url?.absoluteString == "http://192.168.2.9:8112/share?name=a%20b%26c.pdf")
+    #expect(home.share(Data([1]), name: "a.pdf", to: "c1").url?.query == "name=a.pdf&chat=c1" && home.share(Data([1]), to: "c1").url?.query == "chat=c1")
     #expect(home.share(Data([1]), name: "a b&c.pdf").value(forHTTPHeaderField: "Authorization") == "Bearer \(key)")
 }
 
@@ -116,6 +117,24 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let notices = try JSONDecoder().decode([Notice].self, from: Data(#"[{"id":"a","title":"t","message":"m","open":"","at":1}]"#.utf8))
     #expect(try json(home.clear(notices))["ids"] as? [String] == ["a"])
     #expect(home.desktop.absoluteString == "http://192.168.2.9:8112/desktop/" && home.dashboard.path.hasPrefix("/dashboard"))
+    #expect(try json(home.attachToDesktop("c1"))["id"] as? String == "c1" && json(home.attachToDesktop(nil))["id"] is NSNull)
+    #expect(try JSONDecoder().decode(DesktopChat.self, from: Data(#"{"id":null,"title":"New chat"}"#.utf8)).id == nil && home.desktopChat.httpMethod != "POST")
     let made = try JSONDecoder().decode(Made.self, from: Data(#"{"title":"Boat","versions":[],"making":"being made"}"#.utf8))
     #expect(made.isBeingMade)
+    let part = try JSONDecoder().decode(Made.Version.self, from: Data(#"{"file":"2.glb","sha256":"x","answer":null,"size":[1,2,3]}"#.utf8))
+    #expect(part.isPart && home.file(part, of: id).url?.lastPathComponent == "2.stl")
+}
+
+@Test func callsRepliesAndAgents() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    #expect(try json(home.talk(in: chat, rang: true))["rang"] as? Bool == true && json(home.talk(in: chat))["rang"] == nil)
+    #expect(try json(home.register(callToken: Data([0x0a, 0xff])))["voip"] as? String == "0aff")
+    #expect(try json(home.clear(notice: "n1"))["ids"] as? [String] == ["n1"])
+    let reply = home.reply(in: chat, "yes")
+    #expect(try reply.url?.path == "/reply" && body(reply) == ["id": chat, "text": "yes"])
+    #expect(try body(home.follow("a1", pushToken: Data([1]))) == ["id": "a1", "token": "01"] && home.stop("a1").url?.path == "/dashboard/stop")
+    let agents = try JSONDecoder().decode([Working].self, from: Data(#"[{"id":"a","name":"Opus","what":"x","doing":"Reading","since":5,"chat":null}]"#.utf8))
+    #expect(agents[0].chat == nil && agents[0].doing == "Reading")
+    #expect(Home.chat(inLink: URL(string: "ari://chat/\(chat)")!) == chat)
+    for bad in ["ari://pair?host=1", "ari://chat/x", "https://chat/\(chat)"] { #expect(Home.chat(inLink: URL(string: bad)!) == nil, "\(bad)") }
 }

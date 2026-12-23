@@ -8,17 +8,23 @@ struct ServerPageView: View {
     let title: String
     let url: URL
     @ObservedObject var ari: Ari
+    var talks = false   // the desktop: talk to the chat under it without leaving the screen
+    @ObservedObject private var talk = Talk.shared
     @State private var failed = false
     @State private var attempt = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
+                if talks { talking }
                 Spacer()
                 Button("Close") { ari.page = nil }.buttonStyle(.ledger())
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
+            if talks, case .failed(let why) = talk.state {
+                Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
+            }
             if let approval = ari.approvals.first {
                 RequestView(ari: ari, approval: approval)
                     .id(approval.id)
@@ -43,12 +49,37 @@ struct ServerPageView: View {
         }
         .background(.black)
         .interactiveDismissDisabled()   // dragging moves the mouse on the desktop
+        .onChange(of: talk.chat) { _, chat in   // a new conversation got its chat: show that one under the desktop
+            guard talks, talk.isOn, let chat, let home = ari.home else { return }
+            Task { _ = try? await ari.send(home.attachToDesktop(chat)) }
+        }
         .task {
             while !Task.isCancelled {
                 await ari.refresh()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+    }
+}
+
+private extension ServerPageView {
+    @ViewBuilder var talking: some View {
+        if talk.isOn {
+            Button(talk.state == .connecting ? "Connecting…" : talk.muted ? "Unmute" : "Mute") { Task { await talk.toggleMute() } }
+                .buttonStyle(.ledger())
+                .disabled(talk.state != .live)
+            Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger)).accessibilityLabel("End talking")
+        } else {
+            Button { Task { await start() } } label: { Label("Talk", systemImage: "waveform") }.buttonStyle(.ledger(.main))
+        }
+    }
+
+    /// In the chat that's attached now, or a new one.
+    func start() async {
+        guard let home = ari.home else { return }
+        let now: DesktopChat? = await ari.fetch(home.desktopChat)
+        await talk.start(in: now?.id)
+        talk.showing = false   // stay on the desktop, also after closing it
     }
 }
 

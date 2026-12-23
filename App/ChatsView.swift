@@ -22,7 +22,10 @@ final class Chats: NSObject, ObservableObject {
         watching = web.observe(\.url, options: [.initial, .new]) { [weak self] web, _ in
             Task { @MainActor in self?.open = home.chatID(in: web.url) }
         }
-        web.load(URLRequest(url: home.chats))
+        Task {
+            for _ in 0 ..< 50 where Talk.shared.state == .connecting { try? await Task.sleep(for: .milliseconds(100)) }   // Siri opened the app: talking comes first
+            if web.url == nil { web.load(URLRequest(url: home.chats)) }
+        }
     }
 
     func show(_ chat: String) {

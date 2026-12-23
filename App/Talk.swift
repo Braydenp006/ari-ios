@@ -26,6 +26,8 @@ final class Talk: NSObject, ObservableObject {
     @Published private(set) var muted = false
     @Published private(set) var chat: String?     // known from the start in an old chat, or after the first answer in a new one
     @Published var showing = false
+    private(set) var big = false
+    @Published private(set) var hears = false     // recording already, while still connecting
     @Published private(set) var photo = ""        // what happened to the last photo
     private var looking: String?                  // the preview on screen, for "make it darker"
     private var lastPreview = ""
@@ -45,19 +47,24 @@ final class Talk: NSObject, ObservableObject {
         }
     }
 
-    func start(in chat: String?) async {
+    /// `big` covers the chats, which are still loading when Siri opened the app.
+    /// `rang`: you answered Ari's call, so iOS handles the sound (Ringer) and the phone may be locked. `first` is said for you.
+    func start(in chat: String?, big: Bool = false, rang: Bool = false, first: String? = nil) async {
+        if big, isOn { showing = true }
         guard !isOn, let home = Ari.shared.home else { return }
         state = .connecting   // before anything waits, so a second tap can't start another one
         (lines, doing, muted, showing, photo, lastPreview) = ([], "", false, true, "", "")
         self.chat = chat
+        self.big = big
+        hears = false
         guard await AVAudioApplication.requestRecordPermission() else {
-            state = .failed(.noMicrophone)
+            await finish(.noMicrophone)
             return
         }
         let room = Room()
         self.room = room
         room.add(delegate: self)
-        connecting = Task { await connect(room, home, chat) }
+        connecting = Task { await connect(room, home, chat, rang: rang, first: first) }
     }
 
     func end() async { await finish(nil) }
@@ -67,38 +74,77 @@ final class Talk: NSObject, ObservableObject {
         do {
             _ = try await room.localParticipant.setMicrophone(enabled: muted)
             muted.toggle()
+            Ringer.shared.muted(muted)
         } catch {
             await finish(.dropped)
         }
     }
 
-    private func connect(_ room: Room, _ home: Home, _ chat: String?) async {
+    private func connect(_ room: Room, _ home: Home, _ chat: String?, rang: Bool, first: String?) async {
         do {
-            let body: Data, answer: URLResponse
-            do {
-                (body, answer) = try await URLSession.shared.data(for: home.talk(in: chat))
-            } catch {
-                throw CallProblem.unreachable
-            }
-            let ticket = try home.ticket(status: (answer as? HTTPURLResponse)?.statusCode ?? 0, body: body)
-            try await room.registerTextStreamHandler(for: "lk.transcription") { [weak self, weak room] reader, from in
-                let mine = from == room?.localParticipant.identity
-                let id = reader.info.attributes["lk.segment_id"] ?? reader.info.id
-                var text = ""
-                for try await part in reader {
-                    text += part
-                    await self?.show(id, mine: mine, text)
+            try await listen(to: room)
+            let pass = Task { try await ticket(home, chat, rang: rang) }   // meanwhile the app comes on screen
+            if rang {
+                try await join(room, pass.value)
+            } else {
+                for _ in 0 ..< 100 where UIApplication.shared.applicationState != .active {   // iOS refuses the microphone until then
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                // What you say while it's still connecting is recorded, and Ari hears it afterwards.
+                try await room.withPreConnectAudio { [weak self] in
+                    await self?.nowHears()
+                    try await self?.join(room, pass.value)
                 }
             }
-            try Task.checkCancellation()
-            try await room.connect(url: ticket.url, token: ticket.token)
-            _ = try await room.localParticipant.setMicrophone(enabled: true)
             guard self.room === room else { return await room.disconnect() }   // ended while connecting
             state = .live
             await tellPreview()
+            if let first, !first.isEmpty { _ = await type(first) }
         } catch {
             guard self.room === room else { return await room.disconnect() }
-            await finish(error as? CallProblem ?? .unreachable)
+            let denied = (error as? LiveKitError)?.type == .deviceAccessDenied
+            await finish(denied ? .noMicrophone : error as? CallProblem ?? .unreachable)
+        }
+    }
+
+    private func nowHears() {
+        hears = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()   // you can start talking without looking
+    }
+
+    private func ticket(_ home: Home, _ chat: String?, rang: Bool) async throws -> Ticket {
+        let body: Data, answer: URLResponse
+        do {
+            (body, answer) = try await URLSession.shared.data(for: home.talk(in: chat, rang: rang))
+        } catch {
+            throw CallProblem.unreachable
+        }
+        return try home.ticket(status: (answer as? HTTPURLResponse)?.statusCode ?? 0, body: body)
+    }
+
+    private func join(_ room: Room, _ ticket: Ticket) async throws {
+        try Task.checkCancellation()
+        try await room.connect(url: ticket.url, token: ticket.token)
+        _ = try await room.localParticipant.setMicrophone(enabled: true)
+    }
+
+    /// What Ari's side sends and asks for.
+    private func listen(to room: Room) async throws {
+        try await room.registerTextStreamHandler(for: "lk.transcription") { [weak self, weak room] reader, from in
+            let mine = from == room?.localParticipant.identity
+            let id = reader.info.attributes["lk.segment_id"] ?? reader.info.id
+            var text = ""
+            for try await part in reader {
+                text += part
+                await self?.show(id, mine: mine, text)
+            }
+        }
+        try await room.registerRpcMethod("ari.where") { _ in
+            do {
+                return try await Whereabouts.shared.now()
+            } catch {
+                return "not known. " + ((error as? Whereabouts.Unknown)?.why ?? "The phone couldn't find its location.")   // the server looks for these words
+            }
         }
     }
 
@@ -153,7 +199,11 @@ final class Talk: NSObject, ObservableObject {
     }
 
     private func finish(_ problem: CallProblem?) async {
-        guard let old = room else { return }
+        Ringer.shared.talkEnded(problem)
+        guard let old = room else {
+            if let problem { state = .failed(problem) }
+            return
+        }
         room = nil
         connecting?.cancel()
         connecting = nil

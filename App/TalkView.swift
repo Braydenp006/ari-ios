@@ -5,6 +5,12 @@ import UIKit
 struct TalkView: View {
     @ObservedObject var talk: Talk
     @State private var camera = false
+    @State private var size = PresentationDetent.medium
+
+    init(talk: Talk) {
+        self.talk = talk
+        _size = State(initialValue: talk.big ? .large : .medium)
+    }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -51,7 +57,7 @@ struct TalkView: View {
             }
             .ignoresSafeArea()
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $size)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationDragIndicator(.visible)
     }
@@ -59,7 +65,7 @@ struct TalkView: View {
     private var status: String {
         switch talk.state {
         case .idle: "Finished"
-        case .connecting: "Connecting…"
+        case .connecting: talk.hears ? "Go ahead, I'm listening" : "Connecting…"
         case .failed(let problem): problem.text
         case .live where talk.muted: "Muted"
         case .live: ["listening": "Listening", "thinking": "Thinking…", "speaking": "Speaking"][talk.doing] ?? "Waking Ari up…"

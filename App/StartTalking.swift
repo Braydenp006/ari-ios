@@ -1,5 +1,4 @@
 import AppIntents
-import UIKit
 
 /// "Ari, you there" to Siri. Also shows up in Shortcuts, and can go on the Action Button. It opens the app because iOS
 /// doesn't reliably let one start the microphone from the background.
@@ -8,11 +7,11 @@ struct StartTalking: AppIntent {
     static let description = IntentDescription("Starts a new conversation with Ari.")
     static let openAppWhenRun = true
 
+    /// Siri can't take a free question in the same breath. A shortcut can fill this in, for example by asking for it.
+    @Parameter(title: "Question") var question: String?
+
     @MainActor func perform() async throws -> some IntentResult {
-        for _ in 0 ..< 50 where UIApplication.shared.applicationState != .active {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        await Talk.shared.start(in: nil)
+        await Talk.shared.start(in: nil, big: true, first: question)   // connects while the app is still opening
         return .result()
     }
 }

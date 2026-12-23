@@ -1,34 +1,94 @@
 import AriKit
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
 /// "Ari" in the share sheet: sends a link, some text, a picture or a PDF to the server, which answers with a notification.
+/// It only shows a small banner at the top; the app you shared from stays visible behind it.
+/// For a few seconds the banner offers to add it to a chat, as a reference. Without a tap it's sent as usual.
 final class ShareController: UIViewController {
     private let message = UILabel()
+    private let choose = UIButton(type: .system)
+    private var sending: Task<Void, Never>?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .clear
         message.text = "Sending to Ari…"
-        message.font = .preferredFont(forTextStyle: .headline)
+        message.font = .preferredFont(forTextStyle: .subheadline)
+        message.adjustsFontForContentSizeCategory = true
+        message.textColor = UIColor(red: 0.953, green: 0.937, blue: 0.902, alpha: 1)   // the look is in App/Look.swift
         message.textAlignment = .center
         message.numberOfLines = 0
-        message.frame = view.bounds.insetBy(dx: 24, dy: 24)
-        message.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(message)
-        Task { await send() }
+        let banner = UIView()
+        banner.backgroundColor = .black
+        banner.layer.cornerRadius = 4
+        banner.layer.borderWidth = 1
+        banner.layer.borderColor = UIColor(red: 0.812, green: 0.722, blue: 0.486, alpha: 1).cgColor
+        view.addSubview(banner)
+        choose.setTitle("Add to a chat", for: .normal)
+        choose.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
+        choose.titleLabel?.adjustsFontForContentSizeCategory = true
+        choose.tintColor = UIColor(red: 0.812, green: 0.722, blue: 0.486, alpha: 1)
+        choose.addAction(UIAction { [weak self] _ in self?.pick() }, for: .touchUpInside)
+        let row = UIStackView(arrangedSubviews: [message, choose])
+        row.spacing = 16
+        row.alignment = .center
+        banner.addSubview(row)
+        for part in [banner, row] { part.translatesAutoresizingMaskIntoConstraints = false }
+        NSLayoutConstraint.activate([
+            banner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            banner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            banner.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
+            row.topAnchor.constraint(equalTo: banner.topAnchor, constant: 4),
+            row.bottomAnchor.constraint(equalTo: banner.bottomAnchor, constant: -4),
+            row.leadingAnchor.constraint(equalTo: banner.leadingAnchor, constant: 16),
+            row.trailingAnchor.constraint(equalTo: banner.trailingAnchor, constant: -16),
+            row.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            choose.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+        ])
+        sending = Task {
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 10 : 3))
+            if !Task.isCancelled { await send() }
+        }
     }
 
-    private func send() async {
+    private func pick() {
+        sending?.cancel()
+        choose.isHidden = true
+        message.text = "Getting your chats…"
+        Task {
+            guard let home = HomeStore.load(), let (data, _) = try? await URLSession.shared.data(for: home.everyChat),
+                  let chats = try? JSONDecoder().decode([ChatName].self, from: data) else {
+                return await send(note: "Your chats didn't load, so it gets its own.")
+            }
+            let picker = UIHostingController(rootView: ChatPicker(chats: chats) { [weak self] chat in
+                self?.dismiss(animated: true)
+                guard let chat else {
+                    self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
+                    return
+                }
+                Task { await self?.send(to: chat) }
+            })
+            picker.overrideUserInterfaceStyle = .dark
+            picker.isModalInPresentation = true   // left with Cancel or a chat, so nothing is lost by a swipe
+            present(picker, animated: true)
+        }
+    }
+
+    private func send(to chat: ChatName? = nil, note: String? = nil) async {
+        choose.isHidden = true
+        message.text = "Sending to Ari…"
         do {
             guard let home = HomeStore.load() else { throw Problem("Open Ari and pair this phone first.") }
             guard let (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
             guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
-            let request = home.share(data, name: name)
+            let request = home.share(data, name: name, to: chat?.id)
             guard let (_, answer) = try? await URLSession.shared.data(for: request) else { throw Problem(CallProblem.unreachable.text) }
             guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Ari's server didn't take it.") }
-            message.text = "Sent. Ari will let you know."
-            try? await Task.sleep(for: .seconds(1))
+            message.text = note ?? chat.map { "Adding to \($0.title)" } ?? "Sent to Ari"
+            UIAccessibility.post(notification: .announcement, argument: message.text)
+            try? await Task.sleep(for: .milliseconds(note == nil ? 700 : 2500))
         } catch {
             message.text = (error as? Problem)?.text ?? "That didn't work.\n\n\(error.localizedDescription)"
             try? await Task.sleep(for: .seconds(4))
@@ -70,5 +130,24 @@ final class ShareController: UIViewController {
     private struct Problem: Error {
         let text: String
         init(_ text: String) { self.text = text }
+    }
+}
+
+private struct ChatPicker: View {
+    let chats: [ChatName]
+    let pick: (ChatName?) -> Void
+    @State private var words = ""
+
+    var body: some View {
+        NavigationStack {
+            List(chats.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }) { chat in
+                Button(chat.title) { pick(chat) }.foregroundStyle(.primary)
+            }
+            .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle("Add to a chat")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pick(nil) } } }
+        }
+        .tint(Color(red: 0.812, green: 0.722, blue: 0.486))
     }
 }
