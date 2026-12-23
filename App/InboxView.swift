@@ -41,7 +41,7 @@ struct InboxView: View {
     }
 
     private func message(_ notice: Notice) -> some View {
-        Button { ari.open(notice.open) } label: {
+        Button { Task { await ari.open(notice) } } label: {
             HStack(spacing: 12) {
                 if let id = PreviewID(notice.open), let home = ari.home { Thumbnail(request: home.thumbnail(of: id)) }
                 VStack(alignment: .leading, spacing: 4) {

@@ -12,19 +12,21 @@ struct MainView: View {
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
         case talk
+        case draft(Draft)
         case page(Ari.Page)
         case preview(PreviewID)
 
         var id: String {
             switch self {
             case .talk: "talk"
+            case .draft(let draft): "draft \(draft.message)"
             case .page(let page): page.rawValue
             case .preview(let id): id.id
             }
         }
     }
 
-    private var wanted: Sheet? { ari.preview.map(Sheet.preview) ?? ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil) }
+    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? ari.preview.map(Sheet.preview) ?? ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
@@ -48,6 +50,7 @@ struct MainView: View {
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
+            case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
             case .page(.inbox): InboxView(ari: ari)
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
@@ -90,7 +93,7 @@ struct MainView: View {
     /// Swiped away: that's the one on top. When the app switched sheets itself, `sheet` is already the next one.
     private func closed() {
         guard sheet == nil else { return }
-        if ari.preview != nil { ari.preview = nil } else if ari.page != nil { ari.page = nil } else { talk.showing = false }
+        if ari.draft != nil { ari.draft = nil } else if ari.preview != nil { ari.preview = nil } else if ari.page != nil { ari.page = nil } else { talk.showing = false }
         sheet = wanted
     }
 

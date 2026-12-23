@@ -92,7 +92,16 @@ public struct Home: Codable, Equatable, Sendable {
     public func clear(_ notices: [Notice]) -> URLRequest { request("notices/clear", ["ids": notices.map(\.id)]) }
     public func clear(notice id: String) -> URLRequest { request("notices/clear", ["ids": [id]]) }
 
-    /// Pages the server draws. They take the Open WebUI login.
+    /// Rings this phone, in a new conversation. The widget's button.
+    public var ring: URLRequest { request("ring", [:]) }
+
+    /// Signs the app in to the pages the server draws. They get a cookie, never the phone's key.
+    public var session: URLRequest { request("session", [:]) }
+    public func cookie(_ session: Session) -> HTTPCookie? {
+        HTTPCookie(properties: [.domain: host, .path: "/", .name: "ari", .value: session.session])
+    }
+
+    /// Pages the server draws.
     public var desktop: URL { URL(string: "http://\(host):\(port)/desktop/")! }
     /// The chat under the desktop. The server remembers which one it is.
     public var desktopChat: URLRequest { request("desktop/chat") }
@@ -128,8 +137,8 @@ public struct Home: Codable, Equatable, Sendable {
     /// Every chat's name, for picking one.
     public var everyChat: URLRequest { request("desktop/chats") }
 
-    /// Something shared from another app: a link or text, or a file with its name. With a chat, it's added there as a reference.
-    public func share(_ data: Data, name: String? = nil, to chat: String? = nil) -> URLRequest {
+    /// Something shared from another app: a link or text, or a file with its name. A video has no data here and is uploaded from its file. With a chat, it's added there as a reference.
+    public func share(_ data: Data?, name: String? = nil, to chat: String? = nil) -> URLRequest {
         var request = request("share")
         let more = [("name", name), ("chat", chat)].compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
         if !more.isEmpty {
@@ -196,13 +205,39 @@ public struct Approval: Decodable, Equatable, Identifiable, Sendable {
     public var signedText: Data { Data(["ari-approve", id, title, text].joined(separator: "\n").utf8) }
 }
 
-/// A message from Ari. `open` is a chat's ID, "preview/<id>", or empty.
+/// A message from Ari. `open` is a chat's ID, "preview/<id>", an `Errand`, or empty.
 public struct Notice: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
     public let title: String
     public let message: String
     public let open: String
     public let at: Int
+}
+
+public struct Session: Decodable, Sendable { let session: String }
+
+/// Something Ari asks the phone to open: "maps/google/driving/<place>" or "text/<name or number>/<message>", from notify/notify.py.
+public enum Errand: Equatable, Sendable {
+    case map(URL)
+    case text(to: String, message: String)
+
+    /// What Apple's push says instead of the real thing.
+    public static let push = "errand"
+
+    public init?(_ text: String) {
+        let parts = text.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.last?.isEmpty == false, parts.allSatisfy({ $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.~%-".contains($0)) } }) else { return nil }
+        if parts.count == 4, parts[0] == "maps", ["driving", "walking", "transit", "cycling"].contains(parts[2]) {
+            let (how, place) = (parts[2] == "cycling" && parts[1] == "google" ? "bicycling" : parts[2], parts[3])
+            let link = ["google": "https://www.google.com/maps/dir/?api=1&destination=\(place)&travelmode=\(how)", "apple": "https://maps.apple.com/directions?destination=\(place)&mode=\(how)"][parts[1]]
+            guard let url = link.flatMap({ URL(string: $0) }) else { return nil }
+            self = .map(url)
+        } else if parts.count == 3, parts[0] == "text", let to = parts[1].removingPercentEncoding, let message = parts[2].removingPercentEncoding {
+            self = .text(to: to, message: message)
+        } else {
+            return nil
+        }
+    }
 }
 
 public struct PreviewID: Hashable, Identifiable, Sendable {

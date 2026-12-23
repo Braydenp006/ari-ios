@@ -125,6 +125,25 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(part.isPart && home.file(part, of: id).url?.lastPathComponent == "2.stl")
 }
 
+@Test func runsErrands() throws {
+    let google = "https://www.google.com/maps/dir/?api=1&destination=CN%20Tower%20%26%20Co&travelmode="
+    #expect(Errand("maps/google/driving/CN%20Tower%20%26%20Co") == .map(URL(string: google + "driving")!))
+    #expect(Errand("maps/google/cycling/CN%20Tower%20%26%20Co") == .map(URL(string: google + "bicycling")!))
+    #expect(Errand("maps/apple/walking/Union") == .map(URL(string: "https://maps.apple.com/directions?destination=Union&mode=walking")!))
+    #expect(Errand("text/Mom/On%20my%20way%2C%20%C3%A9%2F") == .text(to: "Mom", message: "On my way, é/") && Errand("text//hi") == .text(to: "", message: "hi"))
+    for bad in ["", "errand", "maps/google/driving/", "maps/evil/driving/x", "maps/google/flying/x", "maps/google/driving/a&b=c", "text/Mom/", "text/Mom/a b", "text/a/b/c", "text/a/%FF", "preview/21b783247316966e"] {
+        #expect(Errand(bad) == nil, "\(bad)")
+    }
+}
+
+@Test func signsInItsPages() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    let cookie = try #require(home.cookie(JSONDecoder().decode(Session.self, from: Data(#"{"session":"abc"}"#.utf8))))
+    #expect(cookie.name == "ari" && cookie.value == "abc" && cookie.domain == "192.168.2.9" && cookie.path == "/")
+    #expect(home.session.url?.path == "/session" && home.session.httpMethod == "POST" && home.ring.url?.path == "/ring" && home.ring.httpMethod == "POST")
+    #expect(home.share(nil, name: "a.mov").httpBody == nil)
+}
+
 @Test func callsRepliesAndAgents() throws {
     let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
     #expect(try json(home.talk(in: chat, rang: true))["rang"] as? Bool == true && json(home.talk(in: chat))["rang"] == nil)

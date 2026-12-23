@@ -115,7 +115,7 @@ struct PreviewView: View {
     }
 }
 
-/// Uses the Open WebUI login from the chats screen. Its version links are the only thing you can follow.
+/// Its version links are the only thing you can follow.
 private struct PreviewPage: UIViewRepresentable {
     let home: Home
     let id: PreviewID
@@ -128,11 +128,14 @@ private struct PreviewPage: UIViewRepresentable {
         let setup = WKWebViewConfiguration()
         setup.defaultWebpagePreferences.allowsContentJavaScript = spins
         setup.allowsInlineMediaPlayback = true
-        let web = WKWebView(frame: .zero, configuration: setup)
+        let web = Ari.pageView(setup)
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .black
-        web.load(URLRequest(url: home.page(of: id, version: version)))
+        let first = home.page(of: id, version: version)
+        Task {
+            if await Ari.shared.signIn(web) { web.load(URLRequest(url: first)) } else { Ari.shared.problem = CallProblem.unreachable.text }
+        }
         return web
     }
 

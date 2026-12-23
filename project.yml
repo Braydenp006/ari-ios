@@ -35,7 +35,7 @@ targets:
       properties:
         aps-environment: production
         com.apple.developer.usernotifications.time-sensitive: true   # urgent messages get through a Focus
-        keychain-access-groups: &pairing [$(AppIdentifierPrefix)com.braydenp.ari]   # shared with the two extensions
+        keychain-access-groups: &pairing [$(AppIdentifierPrefix)com.braydenp.ari]   # shared with the extensions
     info:
       path: App/Info.plist
       properties:
@@ -52,6 +52,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
         NSMicrophoneUsageDescription: Ari listens to you while you talk.
+        NSContactsUsageDescription: Finds the number when you ask Ari to text someone. Your contacts stay on this phone.
         NSCameraUsageDescription: Used when you take a photo for a chat.
         NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
         NSFaceIDUsageDescription: Confirms it's you before Ari does something risky.
@@ -59,15 +60,21 @@ targets:
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
         ITSAppUsesNonExemptEncryption: false   # only standard encryption: WebRTC's and iOS's own
-  AriWidget:   # the Talk button outside the app, and agents on the Lock Screen
+  AriWidget:   # the Talk button outside the app, the widget that has Ari call you, and agents on the Lock Screen
     type: app-extension
     platform: iOS
-    sources: [WidgetExtension, Both]
+    sources: [WidgetExtension, Shared, Both]
+    dependencies:
+      - package: AriKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari.widget
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET
+    entitlements:
+      path: WidgetExtension/AriWidget.entitlements
+      properties:
+        keychain-access-groups: *pairing
     info:
       path: WidgetExtension/Info.plist
       properties:
@@ -76,6 +83,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        NSLocalNetworkUsageDescription: Ari's server is on your home network.
   AriNotice:
     type: app-extension
     platform: iOS
@@ -131,4 +140,5 @@ targets:
               NSExtensionActivationSupportsWebPageWithMaxCount: 1
               NSExtensionActivationSupportsText: true
               NSExtensionActivationSupportsImageWithMaxCount: 1
+              NSExtensionActivationSupportsMovieWithMaxCount: 1
               NSExtensionActivationSupportsFileWithMaxCount: 1

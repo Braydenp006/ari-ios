@@ -73,7 +73,7 @@ final class Ringer: NSObject {
         caller.hasVideo = false
         (caller.supportsHolding, caller.supportsDTMF, caller.supportsGrouping, caller.supportsUngrouping) = (false, false, false, false)
         // iOS insists that every push like this becomes a call, so one that can't be taken is shown and ended at once.
-        let possible = call == nil && !Talk.shared.isOn && Ari.shared.home != nil && UUID(uuidString: new.chat) != nil
+        let possible = call == nil && !Talk.shared.isOn && Ari.shared.home != nil && (new.chat.isEmpty || UUID(uuidString: new.chat) != nil)   // empty: the widget's button
         if possible { call = new }
         provider.reportNewIncomingCall(with: new.id, update: caller) { error in
             Task { @MainActor in
@@ -121,8 +121,8 @@ extension Ringer: @preconcurrency CXProviderDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
         action.fulfill()
         Task {
-            await Talk.shared.start(in: now.chat, rang: true)
-            if let home = Ari.shared.home { _ = try? await Ari.shared.send(home.clear(notice: now.notice)) }
+            await Talk.shared.start(in: now.chat.isEmpty ? nil : now.chat, rang: true)
+            if let home = Ari.shared.home, !now.notice.isEmpty { _ = try? await Ari.shared.send(home.clear(notice: now.notice)) }
         }
     }
 

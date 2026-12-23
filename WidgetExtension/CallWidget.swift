@@ -1,0 +1,106 @@
+import AppIntents
+import AriKit
+import SwiftUI
+import WidgetKit
+
+/// What Ari is up to, and a button that makes it call you. In the car that's an ordinary phone call, on the car's own screen.
+struct CallWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "com.braydenp.ari.call", provider: News()) { CallView(now: $0) }
+            .configurationDisplayName("Ari")
+            .description("What Ari is doing, and a button to have it call you.")
+            .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+/// Runs in the widget, without opening the app.
+struct CallMe: AppIntent {
+    static let title: LocalizedStringResource = "Have Ari call"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        var said = "Open Ari and pair first"
+        if let home = HomeStore.load() {
+            let answer = try? await URLSession.shared.data(for: home.ring).1 as? HTTPURLResponse
+            said = answer?.statusCode == 200 ? "Calling you…" : answer == nil ? "Can't reach Ari" : "The call didn't go through"
+        }
+        UserDefaults.standard.set(said, forKey: "said")
+        UserDefaults.standard.set(Date(), forKey: "at")
+        return .result()   // iOS draws the widget again after this
+    }
+}
+
+struct Now: TimelineEntry {
+    let date: Date
+    var lines: [String]
+    var said: String?   // how pressing the button went
+}
+
+struct News: TimelineProvider {
+    func placeholder(in _: Context) -> Now { Now(date: .now, lines: ["Nothing going on"]) }
+
+    func getSnapshot(in context: Context, completion: @escaping (Now) -> Void) {
+        if context.isPreview { return completion(placeholder(in: context)) }
+        Task { completion(Now(date: .now, lines: await self.lines())) }
+    }
+
+    func getTimeline(in _: Context, completion: @escaping (Timeline<Now>) -> Void) {
+        Task {
+            let lines = await self.lines()
+            var entries = [Now(date: .now, lines: lines)]
+            if let at = UserDefaults.standard.object(forKey: "at") as? Date, Date().timeIntervalSince(at) < 30 {
+                entries = [Now(date: .now, lines: lines, said: UserDefaults.standard.string(forKey: "said")), Now(date: at.addingTimeInterval(30), lines: lines)]
+            }
+            completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(15 * 60))))   // the app and new messages also refresh it
+        }
+    }
+
+    /// The most important first.
+    private func lines() async -> [String] {
+        guard let home = HomeStore.load() else { return ["Open Ari and pair first"] }
+        async let approvals: [Approval]? = fetch(home.openApprovals)
+        async let agents: [Working]? = fetch(home.agents)
+        async let notices: [Notice]? = fetch(home.recentNotices)
+        let (asks, busy, news) = await (approvals, agents, notices)
+        guard asks != nil || busy != nil || news != nil else { return ["Can't reach Ari"] }
+        var lines = (asks ?? []).map { "Needs your OK: \($0.title)" }
+        lines += (busy ?? []).map { "\($0.name): \($0.doing)" }
+        lines += (news ?? []).map(\.title)
+        return lines.isEmpty ? ["Nothing going on"] : lines
+    }
+
+    private func fetch<T: Decodable>(_ request: URLRequest) async -> T? {
+        guard let (data, answer) = try? await URLSession.shared.data(for: request), (answer as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+private struct CallView: View {
+    let now: Now
+    @Environment(\.widgetFamily) private var family
+    private let gold = Color(red: 0.812, green: 0.722, blue: 0.486)   // the rest of the look is in App/Look.swift
+    private let ink = Color(red: 0.953, green: 0.937, blue: 0.902)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Ari").font(.system(.headline, design: .serif)).foregroundStyle(gold)
+            if let said = now.said {
+                Text(said).font(.footnote).foregroundStyle(ink)
+            } else {
+                ForEach(Array(now.lines.prefix(family == .systemSmall ? 1 : 2).enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line).font(.footnote).foregroundStyle(ink).lineLimit(family == .systemSmall ? 2 : 1).privacySensitive()
+                }
+            }
+            Spacer(minLength: 0)
+            Button(intent: CallMe()) {
+                Label("Call me", systemImage: "phone.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    .background(gold, in: RoundedRectangle(cornerRadius: 4))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.black)
+            .accessibilityLabel("Have Ari call you")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .containerBackground(.black, for: .widget)
+    }
+}

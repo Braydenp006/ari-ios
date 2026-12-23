@@ -1,5 +1,6 @@
 import AriKit
 import SwiftUI
+import WidgetKit
 
 @main
 struct AriApp: App {
@@ -49,6 +50,7 @@ final class Ari: ObservableObject {
     @Published private(set) var notices: [Notice] = []
     @Published var page: Page?
     @Published var preview: PreviewID?
+    @Published var draft: Draft?         // a text for you to send
     @Published var chatToOpen: String?   // from a notification
     @Published var talkIn: String?       // the same, with its Talk button
     @Published var offered: Home?
@@ -71,8 +73,28 @@ final class Ari: ObservableObject {
 
     func refresh() async {
         guard let home else { return }
+        let before = (approvals, notices)
         if let list: [Approval] = await fetch(home.openApprovals), approvals != list { approvals = list }
         if let list: [Notice] = await fetch(home.recentNotices), notices != list { notices = list }
+        if before != (approvals, notices) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    func open(_ notice: Notice) async {
+        guard let errand = Errand(notice.open) else { return open(notice.open) }
+        switch errand {
+        case .map(let url):
+            guard await UIApplication.shared.open(url) else { return problem = "The maps app didn't open." }
+        case .text(let to, let message):
+            guard Draft.possible else { return problem = "This phone can't send texts.\n\n\(message)" }
+            draft = await Draft(to: Draft.number(for: to), message: message)
+        }
+        await clear([notice])
+    }
+
+    /// Apple's push doesn't say what an errand is, so it's looked up.
+    func runErrand(_ id: String?) async {
+        await refresh()
+        if let notice = notices.first(where: { $0.id == id }) { await open(notice) } else { page = .inbox }
     }
 
     /// `place` is what a notification or message points at.

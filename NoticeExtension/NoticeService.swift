@@ -1,6 +1,7 @@
 import AriKit
 import Foundation
 import UserNotifications
+import WidgetKit
 
 /// Apple only delivers "Ari has something for you". This swaps in the real text and picture, fetched from the server over WireGuard.
 /// If the server can't be reached, the notification stays as it came.
@@ -10,6 +11,7 @@ final class NoticeService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest, withContentHandler deliver: @escaping (UNNotificationContent) -> Void) {
         guard let id = request.content.userInfo["notice"] as? String, let home = HomeStore.load(),
               let content = request.content.mutableCopy() as? UNMutableNotificationContent else { return deliver(request.content) }
+        WidgetCenter.shared.reloadAllTimelines()
         asking = URLSession.shared.dataTask(with: home.recentNotices) { data, _, _ in
             guard let data, let notice = (try? JSONDecoder().decode([Notice].self, from: data))?.first(where: { $0.id == id }) else { return deliver(content) }
             content.title = notice.title

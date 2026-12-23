@@ -32,7 +32,12 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
     }
 
     func userNotificationCenter(_: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        let open = notification.request.content.userInfo["open"] as? String ?? ""
+        let info = notification.request.content.userInfo
+        let open = info["open"] as? String ?? "", id = info["notice"] as? String
+        if open == Errand.push, await Talk.shared.isOn {   // you just asked for it out loud
+            await Ari.shared.runErrand(id)
+            return []
+        }
         await Ari.shared.refresh()
         return await MainActor.run { () -> UNNotificationPresentationOptions in
             guard Talk.shared.isOn, PreviewID(open) != nil else { return [.banner, .sound] }
@@ -44,6 +49,7 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let open = response.notification.request.content.userInfo["open"] as? String ?? ""
         if let typed = response as? UNTextInputNotificationResponse { return await reply(typed.userText, in: open) }
+        if open == Errand.push { return await Ari.shared.runErrand(response.notification.request.content.userInfo["notice"] as? String) }
         let talk = response.actionIdentifier == Self.talk
         await MainActor.run {   // first, so a slow connection doesn't hold it up
             Ari.shared.open(open)

@@ -2,7 +2,7 @@ import AriKit
 import SwiftUI
 import WebKit
 
-/// The desktop or the dashboard, which the server draws. It uses the login from the chats screen.
+/// The desktop or the dashboard, which the server draws. It's signed in with the phone's key, apart from the chats.
 /// Taking control of the desktop needs Face ID, so a waiting request shows up right here.
 struct ServerPageView: View {
     let title: String
@@ -83,6 +83,20 @@ private extension ServerPageView {
     }
 }
 
+extension Ari {
+    /// For pages from the server. They keep nothing, and share no login with the chats.
+    static func pageView(_ setup: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
+        setup.websiteDataStore = .nonPersistent()
+        return WKWebView(frame: .zero, configuration: setup)
+    }
+
+    func signIn(_ web: WKWebView) async -> Bool {
+        guard let home, let session: Session = await fetch(home.session), let cookie = home.cookie(session) else { return false }
+        await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+        return true
+    }
+}
+
 private struct ServerPage: UIViewRepresentable {
     let url: URL
     @Binding var failed: Bool
@@ -90,12 +104,14 @@ private struct ServerPage: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> WKWebView {
-        let web = WKWebView()
+        let web = Ari.pageView()
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.bounces = false
-        web.load(URLRequest(url: url))
+        Task {
+            if await Ari.shared.signIn(web) { web.load(URLRequest(url: url)) } else { failed = true }
+        }
         return web
     }
 

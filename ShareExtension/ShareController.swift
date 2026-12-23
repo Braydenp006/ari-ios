@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// "Ari" in the share sheet: sends a link, some text, a picture or a PDF to the server, which answers with a notification.
+/// "Ari" in the share sheet: sends a link, some text, a picture, a PDF or a video to the server, which answers with a notification.
 /// It only shows a small banner at the top; the app you shared from stays visible behind it.
 /// For a few seconds the banner offers to add it to a chat, as a reference. Without a tap it's sent as usual.
 final class ShareController: UIViewController {
@@ -81,10 +81,20 @@ final class ShareController: UIViewController {
         message.text = "Sending to Ari…"
         do {
             guard let home = HomeStore.load() else { throw Problem("Open Ari and pair this phone first.") }
-            guard let (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
-            guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
-            let request = home.share(data, name: name, to: chat?.id)
-            guard let (_, answer) = try? await URLSession.shared.data(for: request) else { throw Problem(CallProblem.unreachable.text) }
+            let answer: URLResponse
+            if let video = try await self.video() {
+                defer { try? FileManager.default.removeItem(at: video) }
+                let size = try video.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= 200_000_000 else { throw Problem("That video is over 200 MB, which is too big to send. Trim it first.") }
+                let progress = Sent { [weak self] part in self?.message.text = "Sending to Ari… \(Int(part * 100))%" }
+                guard let sent = try? await URLSession.shared.upload(for: home.share(nil, name: video.lastPathComponent, to: chat?.id), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
+                answer = sent.1
+            } else {
+                guard let (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
+                guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
+                guard let sent = try? await URLSession.shared.data(for: home.share(data, name: name, to: chat?.id)) else { throw Problem(CallProblem.unreachable.text) }
+                answer = sent.1
+            }
             guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Ari's server didn't take it.") }
             message.text = note ?? chat.map { "Adding to \($0.title)" } ?? "Sent to Ari"
             UIAccessibility.post(notification: .announcement, argument: message.text)
@@ -94,6 +104,26 @@ final class ShareController: UIViewController {
             try? await Task.sleep(for: .seconds(4))
         }
         extensionContext?.completeRequest(returningItems: nil)
+    }
+
+    /// A copy of the video, on disk: an extension gets too little memory to hold one.
+    private func video() async throws -> URL? {
+        let items = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
+        guard let item = items.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.movie.identifier) && !$0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }) else { return nil }
+        message.text = "Getting the video…"
+        return try await withCheckedThrowingContinuation { done in
+            _ = item.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { file, error in
+                guard let file else { return done.resume(throwing: error ?? Problem("That video couldn't be read.")) }
+                let mine = FileManager.default.temporaryDirectory.appendingPathComponent(file.lastPathComponent)
+                do {   // iOS deletes its own copy as soon as this returns
+                    try? FileManager.default.removeItem(at: mine)
+                    try FileManager.default.copyItem(at: file, to: mine)
+                    done.resume(returning: mine)
+                } catch {
+                    done.resume(throwing: error)
+                }
+            }
+        }
     }
 
     /// Files first, because apps often add a link to the file's page as well.
@@ -130,6 +160,16 @@ final class ShareController: UIViewController {
     private struct Problem: Error {
         let text: String
         init(_ text: String) { self.text = text }
+    }
+}
+
+private final class Sent: NSObject, URLSessionTaskDelegate {
+    let tell: @MainActor (Double) -> Void
+    init(tell: @escaping @MainActor (Double) -> Void) { self.tell = tell }
+
+    func urlSession(_: URLSession, task _: URLSessionTask, didSendBodyData _: Int64, totalBytesSent sent: Int64, totalBytesExpectedToSend all: Int64) {
+        guard all > 0 else { return }
+        Task { @MainActor in tell(Double(sent) / Double(all)) }
     }
 }
 
