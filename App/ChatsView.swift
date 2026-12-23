@@ -6,10 +6,15 @@ import WebKit
 @MainActor
 final class Chats: NSObject, ObservableObject {
     let home: Home
-    let web = WKWebView()
+    let web = {
+        let setup = WKWebViewConfiguration()
+        setup.applicationNameForUserAgent = "Mobile/15E148 AriSaves"   // webui/loader.js shows download buttons when it sees this
+        return WKWebView(frame: .zero, configuration: setup)
+    }()
     @Published private(set) var open: String?   // the chat on screen
     @Published private(set) var failed = false
     private var watching: NSKeyValueObservation?
+    private let saver = Saver()
 
     init(home: Home) {
         self.home = home
@@ -40,19 +45,31 @@ final class Chats: NSObject, ObservableObject {
 
 extension Chats: WKNavigationDelegate, WKUIDelegate {
     /// Pages from Ari's server stay here. Anything else you tap opens in Safari, and nothing else may take over the screen.
-    func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+    func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         if let frame = action.targetFrame, !frame.isMainFrame { return .allow }
+        if action.shouldPerformDownload { return home.mayDownload(url) ? .download : .cancel }
         if let preview = home.preview(in: url) {
+            Ari.shared.tapped = Ari.Tapped(id: preview.id, version: preview.version, place: Home.place(in: url).map { web.convert($0, to: nil) })
             Ari.shared.preview = preview.id
             return .cancel
         }
+        if url.host == home.host, url.port == home.port, url.lastPathComponent == "download", home.mayDownload(url) { return .download }
         if url.host == home.host, url.scheme == "http", action.targetFrame != nil { return .allow }
         if action.navigationType == .linkActivated, ["http", "https", "mailto", "tel"].contains(url.scheme) {
             if url.host == home.host { web.load(URLRequest(url: url)) } else { await UIApplication.shared.open(url) }
         }
         return .cancel
     }
+
+    func webView(_: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let asked = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true
+        guard asked || !response.canShowMIMEType else { return .allow }
+        return response.response.url.map(home.mayDownload) == true ? .download : .cancel
+    }
+
+    func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
+    func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
     func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
 
@@ -61,6 +78,35 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }   // iOS drops the page when memory is short
+}
+
+/// A download from the chats. When it's here, iOS asks where it should go: Files, Photos or another app.
+@MainActor
+private final class Saver: NSObject, WKDownloadDelegate {
+    private var files: [ObjectIdentifier: URL] = [:]
+
+    func download(_ download: WKDownload, decideDestinationUsing _: URLResponse, suggestedFilename name: String) async -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
+        let file = folder.appendingPathComponent((name as NSString).lastPathComponent)
+        files[ObjectIdentifier(download)] = file
+        return file
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = files.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view
+        top.present(sheet, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError _: Error, resumeData _: Data?) {
+        files[ObjectIdentifier(download)] = nil
+        Ari.shared.problem = "That download didn't work. Try again."
+    }
 }
 
 struct ChatsView: UIViewRepresentable {

@@ -2,68 +2,120 @@ import AriKit
 import SwiftUI
 import WebKit
 
-/// What Ari made. The page comes from the server and runs no scripts; the buttons are the app's own, so a page can't press them.
+/// What Ari made, over the chat it's in: it grows out of the picture you tapped. The page comes from the server and only holds the
+/// picture or part itself; the buttons are the app's own, so a page can't press them. Only Done closes it, because swiping turns a part.
 struct PreviewView: View {
     let home: Home
     let id: PreviewID
+    let chat: String?   // the one behind it
     @State private var about: Made?
     @State private var version = 0   // the one on screen, from 1
     @State private var saved: URL?
     @State private var problem: String?
-    @ObservedObject private var ari = Ari.shared
-
     @State private var changing = false      // a new version is on its way
+    @State private var open = false
+    @ObservedObject private var ari = Ari.shared
+    @ObservedObject private var talk = Talk.shared
+    @Environment(\.accessibilityReduceMotion) private var still
 
+    private var tapped: Ari.Tapped? { ari.tapped.flatMap { $0.id == id ? $0 : nil } }
     private var shown: Made.Version? { about.flatMap { version >= 1 && version <= $0.versions.count ? $0.versions[version - 1] : nil } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(title: about?.title ?? "Preview") {
-                Button { ari.preview = nil } label: { Label("Back", systemImage: "chevron.left") }
-            } right: {
-                if let saved { ShareLink(item: saved) { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) } }
+        GeometryReader { screen in
+            let all = screen.frame(in: .global)
+            let size = CGSize(width: min(640, all.width - 16), height: min(680, all.height - 16))
+            let from = still ? nil : tapped?.place   // the picture's place, or a little smaller in the middle
+            ZStack {
+                Color.black.opacity(open ? 0.75 : 0).ignoresSafeArea()
+                card
+                    .frame(width: max(0, size.width), height: max(0, size.height))
+                    .background(.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.line) }
+                    .scaleEffect(open || still ? 1 : from.map { max(0.05, $0.width / max(1, size.width)) } ?? 0.9)
+                    .offset(open ? .zero : from.map { CGSize(width: $0.midX - all.midX, height: $0.midY - all.midY) } ?? .zero)
+                    .opacity(open ? 1 : 0)
             }
-            if version > 0 {
-                PreviewPage(home: home, id: id, spins: shown?.isPart == true, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
-            } else if let problem {
-                ContentUnavailableView(problem, systemImage: "photo")
-            } else {
-                ProgressView().frame(maxHeight: .infinity)
-            }
-            if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.top, 8) }
-            HStack(spacing: 8) {
-                Button("Discard") { answer(false) }.buttonStyle(.ledger(.danger, wide: true))
-                Button("Talk") {
-                    ari.preview = nil
-                    Task { if Talk.shared.isOn { Talk.shared.showing = true } else { await Talk.shared.start(in: nil) } }
-                }
-                .buttonStyle(.ledger(wide: true))
-                Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }
-                    .buttonStyle(.ledger(.main, wide: true))
-                    .disabled(shown?.answer == "approved")
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 10)
-            .disabled(shown == nil)
-            if shown?.isVideo != true {   // a video is changed in its chat, by the agent that made it
-                TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
-            }
+            .frame(width: all.width, height: all.height)
         }
-        .background(.black)
-        .interactiveDismissDisabled()   // swiping down turns the part
-        .task(id: id) { await load() }
+        .accessibilityAddTraits(.isModal)
+        .onAppear { withAnimation(.spring(duration: 0.35)) { open = true } }
+        .onDisappear { if tapped != nil { ari.tapped = nil } }
+        .task(id: id) { await load(tapped?.version) }
         .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
         .onChange(of: version) { Task { await fetchFile() } }
     }
 
-    private func load() async {
+    private var card: some View {
+        VStack(spacing: 0) {
+            TopBar(title: about?.title ?? "Preview") {
+                if let saved { ShareLink(item: saved) { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) } }
+            } right: {
+                Button("Done") { close() }
+            }
+            HStack(spacing: 8) {
+                versions
+                Button("Discard") { answer(false) }.buttonStyle(.ledger(.danger, slim: true))
+                Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }
+                    .buttonStyle(.ledger(.main, slim: true))
+                    .disabled(shown?.answer == "approved")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .disabled(shown == nil)
+            if version > 0 {
+                PreviewPage(home: home, id: id, version: version, spins: shown?.isPart == true).id(version)
+            } else if let problem {
+                ContentUnavailableView(problem, systemImage: "photo")
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.vertical, 6) }
+            if case .failed(let why) = talk.state { Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.vertical, 6) }
+            if shown?.isVideo == true {   // a video is changed in its chat, by the agent that made it
+                talking.padding(10)
+            } else {
+                TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(talking)) { await change($0) }
+            }
+        }
+    }
+
+    private var versions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array((about?.versions ?? []).indices), id: \.self) { i in
+                    Button("\(i + 1)") { version = i + 1 }
+                        .buttonStyle(.ledger(version == i + 1 ? .main : .plain, slim: true))
+                        .accessibilityLabel("Version \(i + 1)")
+                        .accessibilityAddTraits(version == i + 1 ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    /// Talk about what's on screen without leaving it. Ari knows which version that is.
+    @ViewBuilder private var talking: some View {
+        if talk.isOn {
+            Button { Task { await talk.end() } } label: { Image(systemName: "xmark") }.buttonStyle(.ledger(.danger)).accessibilityLabel("End talking")
+        } else {
+            Button { Task { await talk.start(in: tapped == nil ? nil : chat) } } label: { Image(systemName: "waveform") }.buttonStyle(.ledger()).accessibilityLabel("Talk")
+        }
+    }
+
+    /// Back into the picture it came from.
+    private func close() {
+        withAnimation(.spring(duration: 0.3)) { open = false } completion: { if ari.preview == id { ari.preview = nil } }
+    }
+
+    private func load(_ wanted: Int? = nil) async {
         guard let new: Made = await ari.fetch(home.about(id)), !new.versions.isEmpty else {
             problem = CallProblem.unreachable.text
             return
         }
         about = new
-        version = new.versions.count   // the newest
+        version = wanted.flatMap { (1 ... new.versions.count).contains($0) ? $0 : nil } ?? new.versions.count   // or else the newest
         changing = new.isBeingMade
         await fetchFile()
     }
@@ -105,7 +157,7 @@ struct PreviewView: View {
         let asked = version
         Task {
             if (try? await ari.send(home.answer(id, version: asked, sha256: shown.sha256, approved: approved))) == 200 {
-                if approved { about = await ari.fetch(home.about(id)) ?? about } else { ari.preview = nil }
+                if approved { about = await ari.fetch(home.about(id)) ?? about } else { close() }
             } else {
                 ari.problem = "That didn't reach Ari, so nothing changed."
             }
@@ -113,14 +165,14 @@ struct PreviewView: View {
     }
 }
 
-/// Its version links are the only thing you can follow.
+/// One version and nothing else: there's no link to follow.
 private struct PreviewPage: UIViewRepresentable {
     let home: Home
     let id: PreviewID
+    let version: Int
     let spins: Bool   // a 3D part needs the server's viewer script; the page can't run any other
-    @Binding var version: Int
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator { Coordinator(home.page(of: id, version: version)) }
 
     func makeUIView(context: Context) -> WKWebView {
         let setup = WKWebViewConfiguration()
@@ -130,24 +182,20 @@ private struct PreviewPage: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .black
-        let first = home.page(of: id, version: version)
+        let page = context.coordinator.page
         Task {
-            if await Ari.shared.signIn(web) { web.load(URLRequest(url: first)) } else { Ari.shared.problem = CallProblem.unreachable.text }
+            if await Ari.shared.signIn(web) { web.load(URLRequest(url: page)) } else { Ari.shared.problem = CallProblem.unreachable.text }
         }
         return web
     }
 
-    func updateUIView(_: WKWebView, context: Context) { context.coordinator.page = self }
+    func updateUIView(_: WKWebView, context _: Context) {}
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
-        var page: PreviewPage
-        init(_ page: PreviewPage) { self.page = page }
+        let page: URL
+        init(_ page: URL) { self.page = page }
 
-        func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            guard let place = page.home.preview(in: action.request.url), place.id == page.id, let version = place.version else { return .cancel }
-            if version != page.version { page.version = version }
-            return .allow
-        }
+        func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { action.request.url == page ? .allow : .cancel }
     }
 }

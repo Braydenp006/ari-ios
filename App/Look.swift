@@ -76,6 +76,7 @@ extension View {
 struct TypeBar: View {
     let prompt: String
     var enabled = true
+    var beside: AnyView?   // another button, next to Send
     let send: (String) async -> Bool
     @State private var text = ""
     @State private var sending = false
@@ -100,6 +101,7 @@ struct TypeBar: View {
             }
             .buttonStyle(.ledger(.main))
             .disabled(ready.isEmpty || sending || !enabled)
+            if let beside { beside }
         }
         .padding(.horizontal)
         .padding(.vertical, 10)

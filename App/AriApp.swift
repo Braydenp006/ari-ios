@@ -51,6 +51,13 @@ final class Ari: ObservableObject {
     @Published private(set) var notices: [Notice] = []
     @Published var page: Page?
     @Published var preview: PreviewID?
+    var tapped: Tapped?                  // the picture in a chat that a preview grows out of, if it started with one
+
+    struct Tapped {
+        let id: PreviewID
+        let version: Int?
+        let place: CGRect?   // on the whole screen
+    }
     @Published var draft: Draft?         // a text for you to send
     @Published var chatToOpen: String?   // from a notification
     @Published var talkIn: String?       // the same, with its Talk button

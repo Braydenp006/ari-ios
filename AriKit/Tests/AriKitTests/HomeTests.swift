@@ -85,12 +85,17 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let id = try #require(PreviewID("preview/21b783247316966e"))
     for bad in ["", "preview/", "preview/21B783247316966E", "preview/../../../../abc", "21b783247316966e", "preview/21b783247316966e/1"] { #expect(PreviewID(bad) == nil, "\(bad)") }
     let page = home.page(of: id, version: 2)
-    #expect(page.absoluteString == "http://192.168.2.9:8112/preview/21b783247316966e?v=2")
+    #expect(page.absoluteString == "http://192.168.2.9:8112/preview/21b783247316966e?v=2&in=app")
     #expect(home.preview(in: page)?.id == id && home.preview(in: page)?.version == 2)
     #expect(home.preview(in: URL(string: "http://192.168.2.9:8112/preview/21b783247316966e"))?.version == nil)
     for bad in ["http://evil.example:8112/preview/21b783247316966e", "http://192.168.2.9:3000/preview/21b783247316966e", "http://192.168.2.9:8112/other/21b783247316966e"] {
         #expect(home.preview(in: URL(string: bad)) == nil, "\(bad)")
     }
+    let tapped = try #require(URL(string: "http://192.168.2.9:8112/preview/21b783247316966e?v=2#at=10,-20,300,200"))
+    #expect(home.preview(in: tapped)?.id == id && home.preview(in: tapped)?.version == 2 && Home.place(in: tapped) == CGRect(x: 10, y: -20, width: 300, height: 200))
+    for bad in ["", "#at=", "#at=1,2,3", "#at=1,2,0,4", "#at=1,2,3,99999", "#at=a,b,c,d", "#x"] { #expect(Home.place(in: try #require(URL(string: "http://a/b" + bad))) == nil, "\(bad)") }
+    for good in ["data:image/png;base64,AA", "blob:http://192.168.2.9:3000/x", "http://192.168.2.9:3000/api/v1/files/x", "http://192.168.2.9:8112/preview/x/download"] { #expect(home.mayDownload(try #require(URL(string: good))), "\(good)") }
+    for bad in ["https://evil.example/x", "http://192.168.2.9:22/x", "http://192.168.2.10:3000/x", "file:///etc/x"] { #expect(!home.mayDownload(try #require(URL(string: bad))), "\(bad)") }
     let info = try JSONDecoder().decode(Made.self, from: Data(#"{"title":"Boat","versions":[{"file":"1.png","sha256":"ab","at":1,"answer":null}]}"#.utf8))
     #expect(info.versions[0].answer == nil)
     #expect(home.file(info.versions[0], of: id).url?.path == "/preview/21b783247316966e/1.png")

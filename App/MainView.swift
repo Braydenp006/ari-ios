@@ -14,19 +14,18 @@ struct MainView: View {
         case talk
         case draft(Draft)
         case page(Ari.Page)
-        case preview(PreviewID)
 
         var id: String {
             switch self {
             case .talk: "talk"
             case .draft(let draft): "draft \(draft.message)"
             case .page(let page): page.rawValue
-            case .preview(let id): id.id
             }
         }
     }
 
-    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? ari.preview.map(Sheet.preview) ?? ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil) }
+    /// A preview is drawn over the chats, not in a sheet, so the others make room for it and come back afterwards.
+    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil)) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
@@ -47,6 +46,8 @@ struct MainView: View {
         }
         .background(.black)
         .ignoresSafeArea(.keyboard)
+        .accessibilityHidden(ari.preview != nil)
+        .overlay { if let id = ari.preview { PreviewView(home: chats.home, id: id, chat: chats.open).id(id) } }
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
@@ -54,7 +55,6 @@ struct MainView: View {
             case .page(.inbox): InboxView(ari: ari)
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
-            case .preview(let id): PreviewView(home: chats.home, id: id)
             }
         }
         .onChange(of: wanted, initial: true) { _, now in
@@ -93,7 +93,11 @@ struct MainView: View {
     /// Swiped away: that's the one on top. When the app switched sheets itself, `sheet` is already the next one.
     private func closed() {
         guard sheet == nil else { return }
-        if ari.draft != nil { ari.draft = nil } else if ari.preview != nil { ari.preview = nil } else if ari.page != nil { ari.page = nil } else { talk.showing = false }
+        if ari.draft != nil {
+            ari.draft = nil
+        } else if ari.preview == nil {   // with a preview, the app closed it to make room
+            if ari.page != nil { ari.page = nil } else { talk.showing = false }
+        }
         sheet = wanted
     }
 

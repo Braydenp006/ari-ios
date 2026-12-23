@@ -115,7 +115,7 @@ public struct Home: Codable, Equatable, Sendable {
         request("preview/\(preview.id)/change", ["version": version, "text": text])
     }
 
-    public func page(of preview: PreviewID, version: Int) -> URL { URL(string: "http://\(host):\(port)/preview/\(preview.id)?v=\(version)")! }
+    public func page(of preview: PreviewID, version: Int) -> URL { URL(string: "http://\(host):\(port)/preview/\(preview.id)?v=\(version)&in=app")! }   // the app draws the title, versions and buttons itself
 
     public func about(_ preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/info") }
 
@@ -132,6 +132,19 @@ public struct Home: Codable, Equatable, Sendable {
               url.path == "/preview/" + id.id else { return nil }
         let version = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v" }?.value
         return (id, version.flatMap { Int($0) })
+    }
+
+    /// Where the tapped picture is on the chats page, which webui/loader.js adds: #at=x,y,width,height
+    public static func place(in url: URL) -> CGRect? {
+        guard let text = url.fragment, text.hasPrefix("at=") else { return nil }
+        let n = text.dropFirst(3).split(separator: ",").compactMap { Int($0) }
+        guard n.count == 4, n.allSatisfy({ abs($0) < 10_000 }), n[2] > 0, n[3] > 0 else { return nil }
+        return CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
+    }
+
+    /// Something the chats page wants saved: only Ari's own files, or what's already in the page.
+    public func mayDownload(_ url: URL) -> Bool {
+        ["data", "blob"].contains(url.scheme) || url.scheme == "http" && url.host == host && [3000, port].contains(url.port)
     }
 
     /// Every chat's name, for picking one.
