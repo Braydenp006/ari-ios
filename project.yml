@@ -18,8 +18,10 @@ targets:
   Ari:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     dependencies:
+      - target: AriNotice
+      - target: AriShare
       - package: AriKit
       - package: LiveKit
     settings:
@@ -31,6 +33,7 @@ targets:
       path: App/Ari.entitlements
       properties:
         aps-environment: production
+        keychain-access-groups: &pairing [$(AppIdentifierPrefix)com.braydenp.ari]   # shared with the two extensions
     info:
       path: App/Info.plist
       properties:
@@ -46,8 +49,65 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSMicrophoneUsageDescription: Ari listens to you while you talk.
         NSCameraUsageDescription: Used when you take a photo for a chat.
+        NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
         NSFaceIDUsageDescription: Confirms it's you before Ari does something risky.
         NSLocalNetworkUsageDescription: Ari's server is on your home network.
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
         ITSAppUsesNonExemptEncryption: false   # only standard encryption: WebRTC's and iOS's own
+  AriNotice:
+    type: app-extension
+    platform: iOS
+    sources: [NoticeExtension, Shared]
+    dependencies:
+      - package: AriKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari.notice
+        TARGETED_DEVICE_FAMILY: "1"
+    entitlements:
+      path: NoticeExtension/AriNotice.entitlements
+      properties:
+        keychain-access-groups: *pairing
+    info:
+      path: NoticeExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Ari
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NoticeService
+  AriShare:
+    type: app-extension
+    platform: iOS
+    sources: [ShareExtension, Shared]
+    dependencies:
+      - package: AriKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari.share
+        TARGETED_DEVICE_FAMILY: "1"
+    entitlements:
+      path: ShareExtension/AriShare.entitlements
+      properties:
+        keychain-access-groups: *pairing
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Ari
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        NSLocalNetworkUsageDescription: Ari's server is on your home network.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+              NSExtensionActivationSupportsFileWithMaxCount: 1

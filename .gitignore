@@ -1,6 +1,6 @@
 Ari.xcodeproj/
-App/Info.plist
-App/Ari.entitlements
+Info.plist
+*.entitlements
 .build/
 build/
 *.p8

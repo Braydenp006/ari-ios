@@ -45,6 +45,11 @@ private let chat = "33b2d411-20eb-456a-b32d-16bf43a38633"
 
 private func body(_ request: URLRequest) throws -> [String: String] { try JSONDecoder().decode([String: String].self, from: #require(request.httpBody)) }
 
+private func json(_ request: URLRequest) throws -> [String: Any] {
+    let sent = try #require(request.httpBody)
+    return try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+}
+
 @Test func asksTheServer() throws {
     let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
     let old = home.talk(in: chat)
@@ -53,7 +58,8 @@ private func body(_ request: URLRequest) throws -> [String: String] { try JSONDe
     #expect(try body(old) == ["chat": chat])
     #expect(try body(home.talk(in: nil)) == [:])
     #expect(home.openApprovals.httpMethod == "GET" && home.openApprovals.httpBody == nil)
-    #expect(try body(home.register(pushToken: Data([0x0a, 0xff]))) == ["push": "0aff"])
+    let push = try json(home.register(pushToken: Data([0x0a, 0xff])))
+    #expect(push["push"] as? String == "0aff" && push["notices"] as? Bool == true)
 }
 
 @Test func findsTheOpenChat() throws {
@@ -72,4 +78,30 @@ private func body(_ request: URLRequest) throws -> [String: String] { try JSONDe
     #expect(String(decoding: list[0].signedText, as: UTF8.self) == "ari-approve\nq1\nMerge é?\nInto\nmain")
     #expect(try body(home.answer(list[0], signature: nil)) == ["id": "q1", "answer": "no"])
     #expect(try body(home.answer(list[0], signature: Data([1, 2]))) == ["id": "q1", "answer": "yes", "signature": "AQI="])
+}
+
+@Test func opensPreviews() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    let id = try #require(PreviewID("preview/21b783247316966e"))
+    for bad in ["", "preview/", "preview/21B783247316966E", "preview/../../../../abc", "21b783247316966e", "preview/21b783247316966e/1"] { #expect(PreviewID(bad) == nil, "\(bad)") }
+    let page = home.page(of: id, version: 2)
+    #expect(page.absoluteString == "http://192.168.2.9:8112/preview/21b783247316966e?v=2")
+    #expect(home.preview(in: page)?.id == id && home.preview(in: page)?.version == 2)
+    #expect(home.preview(in: URL(string: "http://192.168.2.9:8112/preview/21b783247316966e"))?.version == nil)
+    for bad in ["http://evil.example:8112/preview/21b783247316966e", "http://192.168.2.9:3000/preview/21b783247316966e", "http://192.168.2.9:8112/other/21b783247316966e"] {
+        #expect(home.preview(in: URL(string: bad)) == nil, "\(bad)")
+    }
+    let info = try JSONDecoder().decode(Made.self, from: Data(#"{"title":"Boat","versions":[{"file":"1.png","sha256":"ab","at":1,"answer":null}]}"#.utf8))
+    #expect(info.versions[0].answer == nil)
+    #expect(home.file(info.versions[0], of: id).url?.path == "/preview/21b783247316966e/1.png")
+    let answer = try json(home.answer(id, version: 1, sha256: "ab", approved: false))
+    #expect(answer["version"] as? Int == 1 && answer["sha256"] as? String == "ab" && answer["answer"] as? String == "discarded")
+}
+
+@Test func sharesThings() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    let link = home.share(Data("https://example.com".utf8))
+    #expect(link.url?.absoluteString == "http://192.168.2.9:8112/share" && link.httpMethod == "POST" && link.httpBody == Data("https://example.com".utf8))
+    #expect(home.share(Data([1]), name: "a b&c.pdf").url?.absoluteString == "http://192.168.2.9:8112/share?name=a%20b%26c.pdf")
+    #expect(home.share(Data([1]), name: "a b&c.pdf").value(forHTTPHeaderField: "Authorization") == "Bearer \(key)")
 }

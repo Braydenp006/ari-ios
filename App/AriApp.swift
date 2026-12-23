@@ -44,7 +44,9 @@ final class Ari: ObservableObject {
 
     @Published private(set) var home = HomeStore.load()
     @Published private(set) var approvals: [Approval] = []
-    @Published var showApprovals = false
+    @Published private(set) var notices: [Notice] = []
+    @Published var showInbox = false
+    @Published var preview: PreviewID?
     @Published var chatToOpen: String?   // from a notification
     @Published var offered: Home?
     @Published var problem: String?
@@ -64,9 +66,27 @@ final class Ari: ObservableObject {
     }
 
     func refresh() async {
-        guard let home, let (data, answer) = try? await URLSession.shared.data(for: home.openApprovals), (answer as? HTTPURLResponse)?.statusCode == 200,
-              let list = try? JSONDecoder().decode([Approval].self, from: data) else { return }
-        if approvals != list { approvals = list }
+        guard let home else { return }
+        if let list: [Approval] = await fetch(home.openApprovals), approvals != list { approvals = list }
+        if let list: [Notice] = await fetch(home.recentNotices), notices != list { notices = list }
+    }
+
+    /// `place` is what a notification or message points at.
+    func open(_ place: String) {
+        if let id = PreviewID(place) {
+            showInbox = false
+            preview = id
+        } else if UUID(uuidString: place) != nil {
+            showInbox = false
+            chatToOpen = place
+        } else {
+            showInbox = true
+        }
+    }
+
+    func fetch<T: Decodable>(_ request: URLRequest) async -> T? {
+        guard let (data, answer) = try? await URLSession.shared.data(for: request), (answer as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
     }
 
     func answer(_ approval: Approval, yes: Bool) async {
@@ -84,7 +104,6 @@ final class Ari: ObservableObject {
             problem = "Face ID didn't go through, so nothing was approved."
         }
         await refresh()
-        if approvals.isEmpty { showApprovals = false }
     }
 
     func register(pushToken: Data) async {
@@ -92,7 +111,7 @@ final class Ari: ObservableObject {
         _ = try? await send(home.register(pushToken: pushToken))
     }
 
-    private func send(_ request: URLRequest) async throws -> Int {
+    func send(_ request: URLRequest) async throws -> Int {
         (try await URLSession.shared.data(for: request).1 as? HTTPURLResponse)?.statusCode ?? 0
     }
 }

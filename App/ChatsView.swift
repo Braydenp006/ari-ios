@@ -40,6 +40,10 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         if let frame = action.targetFrame, !frame.isMainFrame { return .allow }
+        if let preview = home.preview(in: url) {
+            Ari.shared.preview = preview.id
+            return .cancel
+        }
         if url.host == home.host, url.scheme == "http", action.targetFrame != nil { return .allow }
         if action.navigationType == .linkActivated, ["http", "https", "mailto", "tel"].contains(url.scheme) {
             if url.host == home.host { web.load(URLRequest(url: url)) } else { await UIApplication.shared.open(url) }

@@ -58,15 +58,53 @@ public struct Home: Codable, Equatable, Sendable {
 
     public func register(faceKey: Data) -> URLRequest { request("device", ["face": faceKey.base64EncodedString()]) }
 
-    public func register(pushToken: Data) -> URLRequest { request("device", ["push": pushToken.map { String(format: "%02x", $0) }.joined()]) }
+    /// Also says that this version of the app can show messages, so they stop going through ntfy.
+    public func register(pushToken: Data) -> URLRequest {
+        request("device", ["push": pushToken.map { String(format: "%02x", $0) }.joined(), "notices": true])
+    }
 
-    private func request(_ path: String, _ body: [String: String]? = nil) -> URLRequest {
+    public var recentNotices: URLRequest { request("notices") }
+
+    public func page(of preview: PreviewID, version: Int) -> URL { URL(string: "http://\(host):\(port)/preview/\(preview.id)?v=\(version)")! }
+
+    public func about(_ preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/info") }
+
+    public func file(_ version: Made.Version, of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/\(version.file)") }
+
+    /// The fingerprint ties the answer to the exact file that was on screen.
+    public func answer(_ preview: PreviewID, version: Int, sha256: String, approved: Bool) -> URLRequest {
+        request("preview/\(preview.id)/answer", ["version": version, "sha256": sha256, "answer": approved ? "approved" : "discarded"])
+    }
+
+    /// The preview and version a page shows, if it's one of Ari's.
+    public func preview(in url: URL?) -> (id: PreviewID, version: Int?)? {
+        guard let url, url.scheme == "http", url.host == host, url.port == port, url.pathComponents.count == 3, let id = PreviewID("preview/" + url.lastPathComponent),
+              url.path == "/preview/" + id.id else { return nil }
+        let version = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v" }?.value
+        return (id, version.flatMap { Int($0) })
+    }
+
+    /// Something shared from another app: a link or text, or a file with its name.
+    public func share(_ data: Data, name: String? = nil) -> URLRequest {
+        var request = request("share")
+        if let name {
+            var parts = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+            parts.queryItems = [URLQueryItem(name: "name", value: name)]
+            request.url = parts.url
+        }
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.httpBody = data
+        return request
+    }
+
+    private func request(_ path: String, _ body: [String: Any]? = nil) -> URLRequest {
         var request = URLRequest(url: URL(string: "http://\(host):\(port)/\(path)")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         if let body {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONEncoder().encode(body)
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         }
         return request
     }
@@ -101,6 +139,38 @@ public struct Approval: Decodable, Equatable, Identifiable, Sendable {
 
     /// Must match signed_text in approve/phone.py on the server.
     public var signedText: Data { Data(["ari-approve", id, title, text].joined(separator: "\n").utf8) }
+}
+
+/// A message from Ari. `open` is a chat's ID, "preview/<id>", or empty.
+public struct Notice: Decodable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let message: String
+    public let open: String
+    public let at: Int
+}
+
+public struct PreviewID: Hashable, Identifiable, Sendable {
+    public let id: String
+
+    /// From "preview/<id>", the way the server writes it.
+    public init?(_ text: String) {
+        let id = text.dropFirst("preview/".count)
+        guard text.hasPrefix("preview/"), id.count == 16, id.allSatisfy({ "0123456789abcdef".contains($0) }) else { return nil }
+        self.id = String(id)
+    }
+}
+
+/// Something Ari made. Every version stays.
+public struct Made: Decodable, Equatable, Sendable {
+    public struct Version: Decodable, Equatable, Sendable {
+        public let file: String
+        public let sha256: String
+        public let answer: String?
+    }
+
+    public let title: String
+    public let versions: [Version]
 }
 
 public enum CallProblem: Error, Equatable {

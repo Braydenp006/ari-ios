@@ -2,6 +2,7 @@ import AVFoundation
 import AriKit
 import LiveKit
 import SwiftUI
+import UIKit
 
 /// One spoken conversation at a time. It keeps going with the screen locked, because the app may play and record in the background.
 @MainActor
@@ -25,6 +26,9 @@ final class Talk: NSObject, ObservableObject {
     @Published private(set) var muted = false
     @Published private(set) var chat: String?     // known from the start in an old chat, or after the first answer in a new one
     @Published var showing = false
+    @Published private(set) var photo = ""        // what happened to the last photo
+    private var looking: String?                  // the preview on screen, for "make it darker"
+    private var lastPreview = ""
     private var room: Room?
     private var connecting: Task<Void, Never>?
 
@@ -44,7 +48,7 @@ final class Talk: NSObject, ObservableObject {
     func start(in chat: String?) async {
         guard !isOn, let home = Ari.shared.home else { return }
         state = .connecting   // before anything waits, so a second tap can't start another one
-        (lines, doing, muted, showing) = ([], "", false, true)
+        (lines, doing, muted, showing, photo, lastPreview) = ([], "", false, true, "", "")
         self.chat = chat
         guard await AVAudioApplication.requestRecordPermission() else {
             state = .failed(.noMicrophone)
@@ -91,9 +95,37 @@ final class Talk: NSObject, ObservableObject {
             _ = try await room.localParticipant.setMicrophone(enabled: true)
             guard self.room === room else { return await room.disconnect() }   // ended while connecting
             state = .live
+            await tellPreview()
         } catch {
             guard self.room === room else { return await room.disconnect() }
             await finish(error as? CallProblem ?? .unreachable)
+        }
+    }
+
+    /// Tells Ari which preview is on screen.
+    func look(at preview: PreviewID?, version: Int) async {
+        looking = preview.map { "\($0.id) \(version)" }
+        await tellPreview()
+    }
+
+    private func tellPreview() async {
+        guard let room, state == .live, let looking else { return }
+        _ = try? await room.localParticipant.sendText(looking, for: "ari.looking")
+    }
+
+    /// Ari sees it with the next thing you say.
+    func send(_ image: UIImage) async {
+        guard let room, state == .live else { return }
+        photo = "Sending the photo…"
+        let scale = min(1, 1600 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        do {
+            _ = try await room.localParticipant.sendBytes(data, for: "ari.photo")
+        } catch {
+            photo = "The photo didn't go through."
         }
     }
 
@@ -124,6 +156,10 @@ final class Talk: NSObject, ObservableObject {
     }
 }
 
+extension Notification.Name {
+    static let previewChanged = Notification.Name("ari.previewChanged")
+}
+
 extension Talk: RoomDelegate {
     nonisolated func room(_ room: Room, participant: Participant, didUpdateAttributes _: [String: String]) {
         let now = participant.attributes
@@ -131,6 +167,12 @@ extension Talk: RoomDelegate {
             guard room === self.room else { return }
             if let state = now["lk.agent.state"] { doing = state }
             if let id = now["ari.chat"] { chat = id }
+            if now["ari.photo"] != nil, photo == "Sending the photo…" { photo = "Ari can see it. Ask away." }
+            if let new = now["ari.preview"], new != lastPreview {   // "<id> <changes with every version>"
+                lastPreview = new
+                Ari.shared.preview = PreviewID("preview/\(new.prefix(16))")
+                NotificationCenter.default.post(name: .previewChanged, object: nil)
+            }
         }
     }
 

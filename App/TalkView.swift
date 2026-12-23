@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// Swiping this down keeps the conversation going; the bar on the main screen brings it back.
 struct TalkView: View {
     @ObservedObject var talk: Talk
+    @State private var camera = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -25,15 +27,25 @@ struct TalkView: View {
                 }
                 .onChange(of: talk.lines.last?.text) { if let last = talk.lines.last { scroll.scrollTo(last.id, anchor: .bottom) } }
             }
+            if !talk.photo.isEmpty { Text(talk.photo).font(.footnote).foregroundStyle(.secondary) }
             HStack(spacing: 40) {
                 if talk.isOn {
                     round(talk.muted ? "mic.slash.fill" : "mic.fill", talk.muted ? "Unmute" : "Mute", .gray) { await talk.toggleMute() }
+                    round("camera.fill", "Show Ari a photo", .gray) { camera = true }
+                        .disabled(talk.state != .live || !UIImagePickerController.isSourceTypeAvailable(.camera))
                     round("xmark", "End", .red) { await talk.end() }
                 } else {
                     round("arrow.clockwise", "Try again", .green) { await talk.start(in: talk.chat) }
                 }
             }
             .padding(.bottom)
+        }
+        .fullScreenCover(isPresented: $camera) {
+            Camera { image in
+                camera = false
+                if let image { Task { await talk.send(image) } }
+            }
+            .ignoresSafeArea()
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
@@ -55,6 +67,32 @@ struct TalkView: View {
             Image(systemName: icon).font(.title2).foregroundStyle(.white).frame(width: 64, height: 64).background(color, in: Circle())
         }
         .accessibilityLabel(name)
+    }
+}
+
+private struct Camera: UIViewControllerRepresentable {
+    let done: (UIImage?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(done) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (UIImage?) -> Void
+        init(_ done: @escaping (UIImage?) -> Void) { self.done = done }
+
+        func imagePickerController(_: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            done(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_: UIImagePickerController) { done(nil) }
     }
 }
 

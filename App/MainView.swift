@@ -7,6 +7,23 @@ struct MainView: View {
     @ObservedObject private var ari = Ari.shared
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
+    @State private var sheet: Sheet?
+
+    /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
+    private enum Sheet: Identifiable, Equatable {
+        case talk, inbox
+        case preview(PreviewID)
+
+        var id: String {
+            switch self {
+            case .talk: "talk"
+            case .inbox: "inbox"
+            case .preview(let id): id.id
+            }
+        }
+    }
+
+    private var wanted: Sheet? { ari.preview.map(Sheet.preview) ?? (ari.showInbox ? .inbox : talk.showing ? .talk : nil) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
@@ -27,8 +44,14 @@ struct MainView: View {
         }
         .background(.black)
         .ignoresSafeArea(.keyboard)
-        .sheet(isPresented: $talk.showing) { TalkView(talk: talk) }
-        .sheet(isPresented: $ari.showApprovals) { ApprovalsView(ari: ari) }
+        .sheet(item: $sheet, onDismiss: closed) { which in
+            switch which {
+            case .talk: TalkView(talk: talk)
+            case .inbox: InboxView(ari: ari)
+            case .preview(let id): PreviewView(home: chats.home, id: id)
+            }
+        }
+        .onChange(of: wanted, initial: true) { _, now in sheet = now }
         .onChange(of: talk.isOn) { _, on in
             if !on, let chat = talk.chat { chats.show(chat) }   // what was said is in the chat now
         }
@@ -45,12 +68,19 @@ struct MainView: View {
         }
     }
 
+    /// Swiped away: that's the one on top. When the app switched sheets itself, `sheet` is already the next one.
+    private func closed() {
+        guard sheet == nil else { return }
+        if ari.preview != nil { ari.preview = nil } else if ari.showInbox { ari.showInbox = false } else { talk.showing = false }
+        sheet = wanted
+    }
+
     private var bar: some View {
         HStack {
-            Button { ari.showApprovals = true } label: {
-                Image(systemName: ari.approvals.isEmpty ? "checkmark.shield" : "exclamationmark.shield.fill").font(.title3)
+            Button { ari.showInbox = true } label: {
+                Image(systemName: ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill").font(.title3)
             }
-            .accessibilityLabel(ari.approvals.isEmpty ? "Approvals, none waiting" : "Approvals, \(ari.approvals.count) waiting")
+            .accessibilityLabel(ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve")
             Spacer()
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }

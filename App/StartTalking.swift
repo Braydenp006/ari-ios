@@ -1,7 +1,7 @@
 import AppIntents
 import UIKit
 
-/// "Hey Siri, call Ari". Also shows up in Shortcuts, and can go on the Action Button. It opens the app because iOS
+/// "Ari, you there" to Siri. Also shows up in Shortcuts, and can go on the Action Button. It opens the app because iOS
 /// doesn't reliably let one start the microphone from the background.
 struct StartTalking: AppIntent {
     static let title: LocalizedStringResource = "Start talking"
@@ -19,6 +19,11 @@ struct StartTalking: AppIntent {
 
 struct AriShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: StartTalking(), phrases: ["Call \(.applicationName)", "Talk to \(.applicationName)"], shortTitle: "Start talking", systemImageName: "waveform")
+        AppShortcut(intent: StartTalking(), phrases: [   // Apple wants the app's name in every one
+            "\(.applicationName) you there", "\(.applicationName) are you there", "Are you there \(.applicationName)",
+            "\(.applicationName) awake", "\(.applicationName) are you awake", "\(.applicationName) wake up",
+            "\(.applicationName) what's up", "What's up \(.applicationName)",
+            "Talk to \(.applicationName)", "Call \(.applicationName)",
+        ], shortTitle: "Start talking", systemImageName: "waveform")
     }
 }
