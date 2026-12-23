@@ -49,10 +49,11 @@ struct PreviewView: View {
             .navigationTitle(about?.title ?? "Preview")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { if let saved { ShareLink(item: saved) } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { ari.preview = nil } }
+                ToolbarItem(placement: .topBarLeading) { Button { ari.preview = nil } label: { Label("Back", systemImage: "chevron.left").labelStyle(.titleAndIcon) } }
+                ToolbarItem(placement: .topBarTrailing) { if let saved { ShareLink(item: saved) } }
             }
         }
+        .interactiveDismissDisabled()   // swiping down turns the part
         .task(id: id) { await load() }
         .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
