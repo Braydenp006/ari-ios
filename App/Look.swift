@@ -21,25 +21,55 @@ struct LedgerButton: ButtonStyle {
 
     var kind = Kind.plain
     var wide = false
+    var slim = false   // in a bar at the top: drawn lower, but a finger still gets 44 points
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(kind == .main ? .semibold : .regular))
+            .font(.callout.weight(kind == .main ? .semibold : .regular))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: 44)
+            .padding(.horizontal, slim ? 10 : 12)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: slim ? 32 : 44)
             .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
             .background(kind == .main ? Color.gold : .black, in: RoundedRectangle(cornerRadius: 4))
             .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(kind == .main ? Color.gold : .line) }
-            .contentShape(Rectangle())
+            .contentShape(Rectangle().inset(by: slim ? -6 : 0))
             .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
 extension ButtonStyle where Self == LedgerButton {
-    static func ledger(_ kind: LedgerButton.Kind = .plain, wide: Bool = false) -> LedgerButton { LedgerButton(kind: kind, wide: wide) }
+    static func ledger(_ kind: LedgerButton.Kind = .plain, wide: Bool = false, slim: Bool = false) -> LedgerButton { LedgerButton(kind: kind, wide: wide, slim: slim) }
+}
+
+/// The top of a screen: a title between buttons. iOS's own bar would turn them into Liquid Glass.
+struct TopBar<Left: View, Right: View>: View {
+    let title: String
+    @ViewBuilder let left: Left
+    @ViewBuilder let right: Right
+
+    var body: some View {
+        HStack(spacing: 8) {
+            left.fixedSize()
+            Text(verbatim: title).font(.heading).lineLimit(1).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+            right.fixedSize()
+        }
+        .buttonStyle(.ledger(slim: true))
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+}
+
+extension View {
+    /// Everything one size smaller than the phone's own text size, which still counts.
+    func smallerText() -> some View {
+        transformEnvironment(\.dynamicTypeSize) { size in
+            let all = DynamicTypeSize.allCases
+            if let now = all.firstIndex(of: size), now > all.startIndex { size = all[all.index(before: now)] }
+        }
+    }
 }
 
 /// A line to type on, with a Send button. Whatever can be said can be typed. It's kept when sending fails.
@@ -78,7 +108,7 @@ struct TypeBar: View {
 }
 
 enum Look {
-    /// Serif titles on black, for every screen with a title bar.
+    /// Serif titles on black, for the screen iOS draws itself: the one that sends a text.
     @MainActor static func apply() {
         let bar = UINavigationBarAppearance()
         bar.configureWithOpaqueBackground()

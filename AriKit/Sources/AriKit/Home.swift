@@ -205,6 +205,25 @@ public struct Approval: Decodable, Equatable, Identifiable, Sendable {
     public var signedText: Data { Data(["ari-approve", id, title, text].joined(separator: "\n").utf8) }
 }
 
+/// What a message is about. The server decides (KINDS in approve/phone.py); the inbox shows them in this order.
+public enum NoticeKind: String, CaseIterable, Sendable {
+    case urgent, previews, security, shared, replies, tasks, updates, errands, messages
+
+    public var name: String {
+        switch self {
+        case .urgent: "Urgent"
+        case .previews: "Previews"
+        case .security: "Hidden instructions"
+        case .shared: "Things you shared"
+        case .replies: "Replies"
+        case .tasks: "Scheduled tasks"
+        case .updates: "Updates"
+        case .errands: "Directions and texts"
+        case .messages: "Other messages"
+        }
+    }
+}
+
 /// A message from Ari. `open` is a chat's ID, "preview/<id>", an `Errand`, or empty.
 public struct Notice: Decodable, Equatable, Identifiable, Sendable {
     public let id: String
@@ -212,6 +231,10 @@ public struct Notice: Decodable, Equatable, Identifiable, Sendable {
     public let message: String
     public let open: String
     public let at: Int
+    let kind: String?
+
+    /// One this version of the app doesn't know counts as another message.
+    public var about: NoticeKind { kind.flatMap(NoticeKind.init) ?? .messages }
 }
 
 public struct Session: Decodable, Sendable { let session: String }

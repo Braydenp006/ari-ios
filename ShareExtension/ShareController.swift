@@ -177,17 +177,32 @@ private struct ChatPicker: View {
     let chats: [ChatName]
     let pick: (ChatName?) -> Void
     @State private var words = ""
+    private let line = Color(red: 0.290, green: 0.251, blue: 0.161)
 
     var body: some View {
-        NavigationStack {
-            List(chats.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }) { chat in
-                Button(chat.title) { pick(chat) }.foregroundStyle(.primary)
+        VStack(spacing: 12) {   // the look is in App/Look.swift; iOS's own bar would make the button Liquid Glass
+            HStack {
+                Text("Add to a chat").font(.system(.headline, design: .serif)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Cancel") { pick(nil) }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
             }
-            .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always))
-            .navigationTitle("Add to a chat")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pick(nil) } } }
+            TextField("Search", text: $words)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
+            List(chats.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }) { chat in
+                Button(chat.title) { pick(chat) }.foregroundStyle(.primary).listRowBackground(Color.black).listRowSeparatorTint(line)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
+        .padding([.horizontal, .top])
+        .background(.black)
         .tint(Color(red: 0.812, green: 0.722, blue: 0.486))
     }
 }

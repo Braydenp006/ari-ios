@@ -4,40 +4,73 @@ import SwiftUI
 /// What Ari wants to do, and what it told you lately. Messages can be swiped away; requests need an answer.
 struct InboxView: View {
     @ObservedObject var ari: Ari
+    @AppStorage("inbox") private var sorting = Sorting.newest
+
+    /// Everything by time, everything by category, or one category (its `NoticeKind`).
+    private enum Sorting {
+        static let newest = "newest", category = "category"
+    }
+
+    private var kinds: [NoticeKind] { NoticeKind.allCases.filter { kind in ari.notices.contains { $0.about == kind } } }
+    private var only: NoticeKind? { NoticeKind(rawValue: sorting).flatMap { kinds.contains($0) ? $0 : nil } }   // once it's empty, everything shows again
+    private var shown: [Notice] { only.map { kind in ari.notices.filter { $0.about == kind } } ?? ari.notices }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            TopBar(title: "Inbox") {
+                sorter
+            } right: {
+                Button("Done") { ari.page = nil }
+            }
             List {
                 if !ari.approvals.isEmpty {
                     Section { ForEach(ari.approvals) { RequestView(ari: ari, approval: $0) } } header: { Text("Needs your OK").font(.heading) }
                         .ledgerRow()
                 }
-                if !ari.notices.isEmpty {
-                    Section {
-                        ForEach(ari.notices) { notice in
-                            message(notice)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button("Clear", role: .destructive) { Task { await ari.clear([notice]) } }
-                                }
-                        }
-                    } header: { Text("From Ari").font(.heading) }
-                        .ledgerRow()
+                if sorting == Sorting.category {
+                    ForEach(kinds, id: \.self) { kind in messages(kind.name, ari.notices.filter { $0.about == kind }) }
+                } else if !shown.isEmpty {
+                    messages(only?.name ?? "From Ari", shown)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(.black)
             .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
-            .navigationTitle("Inbox")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !ari.notices.isEmpty { Button("Clear all") { Task { await ari.clear(ari.notices) } } }
-                }
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { ari.page = nil } }
-            }
             .refreshable { await ari.refresh() }
         }
+        .background(.black)
+    }
+
+    private var sorter: some View {
+        Menu {
+            Picker("Sort", selection: $sorting) {
+                Text("Newest first").tag(Sorting.newest)
+                Text("By category").tag(Sorting.category)
+                ForEach(kinds, id: \.self) { kind in Text("\(kind.name) (\(ari.notices.filter { $0.about == kind }.count))").tag(kind.rawValue) }
+            }
+        } label: {
+            Label(only?.name ?? (sorting == Sorting.category ? "By category" : "Newest"), systemImage: "line.3.horizontal.decrease")
+        }
+        .menuStyle(.button)
+        .accessibilityLabel("Sort messages")
+    }
+
+    private func messages(_ name: String, _ some: [Notice]) -> some View {
+        Section {
+            ForEach(some) { notice in
+                message(notice)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Clear", role: .destructive) { Task { await ari.clear([notice]) } }
+                    }
+            }
+        } header: {
+            HStack {
+                Text(name).font(.heading)
+                Spacer()
+                Button("Clear all") { Task { await ari.clear(some) } }.buttonStyle(.ledger(slim: true)).accessibilityLabel("Clear all: \(name)")
+            }
+        }
+        .ledgerRow()
     }
 
     private func message(_ notice: Notice) -> some View {

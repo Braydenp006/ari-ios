@@ -18,10 +18,10 @@ struct ServerPageView: View {
             HStack(spacing: 8) {
                 if talks { talking }
                 Spacer()
-                Button("Close") { ari.page = nil }.buttonStyle(.ledger())
+                Button("Close") { ari.page = nil }.buttonStyle(.ledger(slim: true))
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.vertical, 6)
             if talks, case .failed(let why) = talk.state {
                 Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
             }
@@ -66,11 +66,11 @@ private extension ServerPageView {
     @ViewBuilder var talking: some View {
         if talk.isOn {
             Button(talk.state == .connecting ? "Connecting…" : talk.muted ? "Unmute" : "Mute") { Task { await talk.toggleMute() } }
-                .buttonStyle(.ledger())
+                .buttonStyle(.ledger(slim: true))
                 .disabled(talk.state != .live)
-            Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger)).accessibilityLabel("End talking")
+            Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, slim: true)).accessibilityLabel("End talking")
         } else {
-            Button { Task { await start() } } label: { Label("Talk", systemImage: "waveform") }.buttonStyle(.ledger(.main))
+            Button { Task { await start() } } label: { Label("Talk", systemImage: "waveform") }.buttonStyle(.ledger(.main, slim: true))
         }
     }
 

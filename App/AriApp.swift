@@ -18,6 +18,7 @@ struct AriApp: App {
                     PairView()
                 }
             }
+            .smallerText()
             .tint(.gold)
             .preferredColorScheme(.dark)
             .onOpenURL { link in

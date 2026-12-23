@@ -17,42 +17,39 @@ struct PreviewView: View {
     private var shown: Made.Version? { about.flatMap { version >= 1 && version <= $0.versions.count ? $0.versions[version - 1] : nil } }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                if version > 0 {
-                    PreviewPage(home: home, id: id, spins: shown?.isPart == true, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
-                } else if let problem {
-                    ContentUnavailableView(problem, systemImage: "photo")
-                } else {
-                    ProgressView().frame(maxHeight: .infinity)
-                }
-                if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.top, 8) }
-                HStack(spacing: 8) {
-                    Button("Discard") { answer(false) }.buttonStyle(.ledger(.danger, wide: true))
-                    Button("Talk") {
-                        ari.preview = nil
-                        Task { if Talk.shared.isOn { Talk.shared.showing = true } else { await Talk.shared.start(in: nil) } }
-                    }
-                    .buttonStyle(.ledger(wide: true))
-                    Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }
-                        .buttonStyle(.ledger(.main, wide: true))
-                        .disabled(shown?.answer == "approved")
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 10)
-                .disabled(shown == nil)
-                if shown?.isVideo != true {   // a video is changed in its chat, by the agent that made it
-                    TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
-                }
+        VStack(spacing: 0) {
+            TopBar(title: about?.title ?? "Preview") {
+                Button { ari.preview = nil } label: { Label("Back", systemImage: "chevron.left") }
+            } right: {
+                if let saved { ShareLink(item: saved) { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) } }
             }
-            .background(.black)
-            .navigationTitle(about?.title ?? "Preview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button { ari.preview = nil } label: { Label("Back", systemImage: "chevron.left").labelStyle(.titleAndIcon) } }
-                ToolbarItem(placement: .topBarTrailing) { if let saved { ShareLink(item: saved) } }
+            if version > 0 {
+                PreviewPage(home: home, id: id, spins: shown?.isPart == true, version: $version).id("\(id.id) \(about?.versions.count ?? 0)")
+            } else if let problem {
+                ContentUnavailableView(problem, systemImage: "photo")
+            } else {
+                ProgressView().frame(maxHeight: .infinity)
+            }
+            if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.top, 8) }
+            HStack(spacing: 8) {
+                Button("Discard") { answer(false) }.buttonStyle(.ledger(.danger, wide: true))
+                Button("Talk") {
+                    ari.preview = nil
+                    Task { if Talk.shared.isOn { Talk.shared.showing = true } else { await Talk.shared.start(in: nil) } }
+                }
+                .buttonStyle(.ledger(wide: true))
+                Button(shown?.answer == "approved" ? "Approved" : "Approve") { answer(true) }
+                    .buttonStyle(.ledger(.main, wide: true))
+                    .disabled(shown?.answer == "approved")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .disabled(shown == nil)
+            if shown?.isVideo != true {   // a video is changed in its chat, by the agent that made it
+                TypeBar(prompt: "Type a change", enabled: shown != nil && !changing) { await change($0) }
             }
         }
+        .background(.black)
         .interactiveDismissDisabled()   // swiping down turns the part
         .task(id: id) { await load() }
         .task(id: changing) { await wait() }

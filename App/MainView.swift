@@ -108,20 +108,20 @@ struct MainView: View {
             } label: {
                 Label(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk here", systemImage: "waveform")
             }
-            .buttonStyle(.ledger(.main))
+            .buttonStyle(.ledger(.main, slim: true))
             if talk.isOn {
                 Button { Task { await talk.end() } } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.ledger(.danger))
+                    .buttonStyle(.ledger(.danger, slim: true))
                     .accessibilityLabel("End")
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 6)
+        .padding(.vertical, 3)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
     private func icon(_ image: String, _ name: String, _ page: Ari.Page) -> some View {
-        Button { ari.page = page } label: { Image(systemName: image).font(.title3).frame(width: 44, height: 44) }.accessibilityLabel(name)
+        Button { ari.page = page } label: { Image(systemName: image).font(.body).frame(width: 44, height: 32).contentShape(Rectangle().inset(by: -6)) }.accessibilityLabel(name)
     }
 }
 

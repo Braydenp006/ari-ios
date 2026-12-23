@@ -116,6 +116,8 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(home.thumbnail(of: id).url?.path == "/preview/21b783247316966e/thumb")
     let notices = try JSONDecoder().decode([Notice].self, from: Data(#"[{"id":"a","title":"t","message":"m","open":"","at":1}]"#.utf8))
     #expect(try json(home.clear(notices))["ids"] as? [String] == ["a"])
+    let kinds = try JSONDecoder().decode([Notice].self, from: Data(#"[{"id":"a","title":"t","message":"m","open":"","at":1,"kind":"shared"},{"id":"b","title":"t","message":"m","open":"","at":1,"kind":"new one"}]"#.utf8))
+    #expect((notices + kinds).map(\.about) == [.messages, .shared, .messages])
     #expect(home.desktop.absoluteString == "http://192.168.2.9:8112/desktop/" && home.dashboard.path.hasPrefix("/dashboard"))
     #expect(try json(home.attachToDesktop("c1"))["id"] as? String == "c1" && json(home.attachToDesktop(nil))["id"] is NSNull)
     #expect(try JSONDecoder().decode(DesktopChat.self, from: Data(#"{"id":null,"title":"New chat"}"#.utf8)).id == nil && home.desktopChat.httpMethod != "POST")
