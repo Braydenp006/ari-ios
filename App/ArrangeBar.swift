@@ -11,6 +11,18 @@ extension BarItem {
         case .mark: "Circle something on screen"
         case .translate: "Translate a conversation"
         case .study: "Study cards"
+        case .settings: "Settings"
+        }
+    }
+
+    /// Under its icon on the bar.
+    var short: String {
+        switch self {
+        case .scan: "Scan"
+        case .mark: "Circle"
+        case .translate: "Translate"
+        case .study: "Study"
+        default: name
         }
     }
 
@@ -23,11 +35,12 @@ extension BarItem {
         case .mark: "pencil.tip.crop.circle"
         case .translate: "translate"
         case .study: "rectangle.on.rectangle.angled"
+        case .settings: "gearshape"
         }
     }
 }
 
-/// Which buttons are on the top bar, in what order, and which are in its … menu.
+/// Which buttons are on the bar beside Talk, in what order, and which are under More.
 struct ArrangeBar: View {
     let close: () -> Void
     @AppStorage("bar") private var layout = BarLayout()
@@ -36,7 +49,7 @@ struct ArrangeBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar(title: "Top bar") {
+            TopBar(title: "Arrange the bar") {
                 Button("Reset") { layout = BarLayout() }.disabled(layout == BarLayout())
             } right: {
                 Button("Done", action: close)
@@ -44,18 +57,18 @@ struct ArrangeBar: View {
             List {
                 Section {
                     ForEach(layout.pinned, id: \.self) { item in
-                        row(item, "minus.circle", "Move \(item.name) to the menu") { layout.unpin(item) }
+                        row(item, "minus.circle", "Move \(item.name) under More") { layout.unpin(item) }
                     }
                     .onMove { layout.pinned.move(fromOffsets: $0, toOffset: $1) }
                 } header: { Text("On the bar").font(.heading) } footer: {
-                    Text(full ? "That's as many as fit. Move one to the menu to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim)
+                    Text(full ? "That's as many as fit. Move one under More to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim)
                 }
                 Section {
                     ForEach(layout.rest, id: \.self) { item in
                         row(item, "plus.circle", "Put \(item.name) on the bar") { layout.pin(item) }.disabled(full)
                     }
                     .onMove { layout.rest.move(fromOffsets: $0, toOffset: $1) }
-                } header: { Text("In the … menu").font(.heading) }
+                } header: { Text("Under More").font(.heading) }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)

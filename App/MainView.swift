@@ -2,7 +2,7 @@ import AriKit
 import SwiftUI
 import VisionKit
 
-/// Chats, with a thin bar on top for talking and approvals.
+/// Chats, with Ari's own bar under them for talking, approvals and the rest.
 struct MainView: View {
     @StateObject private var chats: Chats
     @ObservedObject private var ari = Ari.shared
@@ -36,7 +36,6 @@ struct MainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            bar
             if let why = ari.offline, !chats.failed {
                 Text(why).font(.footnote).foregroundStyle(Color.warning).frame(maxWidth: .infinity).padding(.horizontal).padding(.vertical, 6)
                     .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
@@ -53,6 +52,8 @@ struct MainView: View {
                         .background(.black)
                     }
                 }
+            if talk.isOn { call }
+            if chats.failed || !chats.sidebar { bar }
         }
         .background(.black)
         .ignoresSafeArea(.keyboard)
@@ -68,6 +69,7 @@ struct MainView: View {
             case .page(.arrange): ArrangeBar { ari.page = nil }
             case .page(.translate): if #available(iOS 18.0, *) { TranslateView { ari.page = nil } }
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
+            case .page(.settings): ServerPageView(title: "Settings", url: chats.home.settings, ari: ari)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
             }
         }
@@ -127,44 +129,66 @@ struct MainView: View {
         ari.problem = !sent ? "The scan didn't reach Ari, so it wasn't saved. Scan it again once Ari can be reached." : chat == nil ? "Scan sent. Ari's notes come in a new chat." : "Scan sent. It's added to this chat in a moment."
     }
 
+    /// Like an iPhone's tab bar, with Talk in the middle. The keyboard covers it, and it makes room for the page's own row when its sidebar is open.
     private var bar: some View {
-        HStack(spacing: 0) {
-            ForEach(onBar, id: \.self) { item in
-                Button { open(item) } label: { barIcon(image(item)) }.accessibilityLabel(name(item)).disabled(!works(item))
-            }
-            Menu {
-                ForEach(inMenu, id: \.self) { item in
-                    Button { open(item) } label: { Label(name(item), systemImage: image(item)) }.disabled(!works(item))
-                }
-                Divider()
-                Button { ari.page = .arrange } label: { Label("Arrange the top bar", systemImage: "slider.horizontal.3") }
-            } label: {
-                barIcon(hidesApproval ? "exclamationmark.shield.fill" : "ellipsis")
-            }
-            .accessibilityLabel(hidesApproval ? "More, \(ari.approvals.count) to approve" : "More")
-            Spacer(minLength: 8)
+        let half = (layout.pinned.count + 1) / 2
+        return HStack(spacing: 0) {
+            ForEach(layout.pinned.prefix(half), id: \.self, content: button)
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }
             } label: {
-                Label(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk here", systemImage: "waveform")
+                tab(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk here") {
+                    Image(systemName: "waveform").foregroundStyle(Color.onGold).frame(width: 52, height: 28).background(Color.gold, in: RoundedRectangle(cornerRadius: 4))
+                }
+                .foregroundStyle(Color.gold)
             }
-            .buttonStyle(.ledger(.main, slim: true))
-            if talk.isOn {
-                Button { Task { await talk.end() } } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.ledger(.danger, slim: true))
-                    .accessibilityLabel("End")
-                    .padding(.leading, 8)
+            ForEach(layout.pinned.dropFirst(half), id: \.self, content: button)
+            Menu {
+                ForEach(layout.rest, id: \.self) { item in
+                    Button { open(item) } label: { Label(name(item), systemImage: image(item)) }.disabled(!works(item))
+                }
+                Divider()
+                Button { ari.page = .arrange } label: { Label("Arrange the bar", systemImage: "slider.horizontal.3") }
+            } label: {
+                tab("More") { Image(systemName: hidesApproval ? "exclamationmark.shield.fill" : "ellipsis").frame(height: 28) }
             }
+            .accessibilityLabel(hidesApproval ? "More, \(ari.approvals.count) to approve" : "More")
         }
-        .padding(.horizontal)
-        .padding(.vertical, 3)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 4)
+        .padding(.top, 5)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
-    /// While talking there's an End button too, so one less fits.
-    private var onBar: ArraySlice<BarItem> { layout.pinned.prefix(talk.isOn ? BarLayout.most - 1 : BarLayout.most) }
-    private var inMenu: [BarItem] { layout.pinned.dropFirst(onBar.count) + layout.rest }
-    private var hidesApproval: Bool { !ari.approvals.isEmpty && !onBar.contains(.inbox) }   // a request always shows on the bar
+    /// Only during a call, above the bar.
+    private var call: some View {
+        HStack {
+            Button { talk.showing = true } label: {
+                Label("Talking with Ari", systemImage: "waveform").foregroundStyle(Color.gold).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, slim: true))
+        }
+        .font(.callout)
+        .padding(.horizontal)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+
+    private func button(_ item: BarItem) -> some View {
+        Button { open(item) } label: { tab(item.short) { Image(systemName: image(item)).frame(height: 28) } }.accessibilityLabel(name(item)).disabled(!works(item))
+    }
+
+    private func tab(_ name: String, @ViewBuilder _ icon: () -> some View) -> some View {
+        VStack(spacing: 2) {
+            icon().font(.system(size: 19))
+            Text(name).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, minHeight: 46)
+        .contentShape(Rectangle())
+    }
+
+    private var hidesApproval: Bool { !ari.approvals.isEmpty && !layout.pinned.contains(.inbox) }   // a request always shows on the bar
 
     private func image(_ item: BarItem) -> String { item == .inbox && !ari.approvals.isEmpty ? "exclamationmark.shield.fill" : item.image }
     private func name(_ item: BarItem) -> String { item == .inbox && !ari.approvals.isEmpty ? "Inbox, \(ari.approvals.count) to approve" : item.name }
@@ -189,10 +213,9 @@ struct MainView: View {
         case .mark: marking = Marking.of(chats.web)
         case .translate: ari.page = .translate
         case .study: chats.study()
+        case .settings: ari.page = .settings
         }
     }
-
-    private func barIcon(_ image: String) -> some View { Image(systemName: image).font(.body).frame(width: 44, height: 32).contentShape(Rectangle().inset(by: -6)) }
 }
 
 /// Shown until the phone is paired.

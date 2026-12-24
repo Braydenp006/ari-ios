@@ -3,7 +3,7 @@ import LocalAuthentication
 import SwiftUI
 import WebKit
 
-/// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app only calls one function of the page, to attach a picture.
+/// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app calls a few functions of the page, and the page tells it one thing: whether its sidebar is open.
 @MainActor
 final class Chats: NSObject, ObservableObject {
     let home: Home
@@ -18,6 +18,7 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var failed = false
     @Published private(set) var unlocked = false   // the Locked folder is open, until you leave the app
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
+    @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
     private var watching: NSKeyValueObservation?
     private let saver = Saver()
 
@@ -25,6 +26,7 @@ final class Chats: NSObject, ObservableObject {
         self.home = home
         super.init()
         web.navigationDelegate = self
+        web.configuration.userContentController.add(Ear { [weak self] in self?.sidebar = $0 }, name: "ariSidebar")   // webui/loader.js
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
@@ -112,7 +114,7 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
-    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
+    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { (failed, sidebar) = (false, false) }
 
     func webView(_: WKWebView, didFinish _: WKNavigation!) { covered = false }
 
@@ -121,6 +123,16 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }   // iOS drops the page when memory is short
+}
+
+/// Only the page itself counts, not something shown inside it, such as an artifact.
+private final class Ear: NSObject, WKScriptMessageHandler {
+    private let hear: @MainActor (Bool) -> Void
+    init(_ hear: @escaping @MainActor (Bool) -> Void) { self.hear = hear }
+
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.frameInfo.isMainFrame, let open = message.body as? Bool { hear(open) }
+    }
 }
 
 /// A download from the chats. When it's here, iOS asks where it should go: Files, Photos or another app.

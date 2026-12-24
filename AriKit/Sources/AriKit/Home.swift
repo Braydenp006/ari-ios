@@ -113,6 +113,8 @@ public struct Home: Codable, Equatable, Sendable {
     public var desktopChat: URLRequest { request("desktop/chat") }
     public func attachToDesktop(_ chat: String?) -> URLRequest { request("desktop/chat", ["id": chat as Any? ?? NSNull()]) }
     public var dashboard: URL { URL(string: "http://\(host):\(port)/dashboard/")! }
+    /// Thinking levels, roles and the rest (settings/ in the server's repo).
+    public var settings: URL { URL(string: "http://\(host):\(port)/dashboard/settings/?from=app")! }
 
     public func thumbnail(of preview: PreviewID) -> URLRequest { request("preview/\(preview.id)/thumb") }
 

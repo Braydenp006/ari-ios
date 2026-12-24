@@ -187,15 +187,15 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.pin(.mark)
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study, .settings] && BarLayout(rawValue: bar.rawValue) == bar)
     bar.pin(.scan)   // full
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard, .mark] && bar.rest == [.scan, .translate, .study])
+    #expect(bar == BarLayout())
     bar.unpin(.inbox)
-    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study")
+    bar.pin(.mark)
+    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study settings")
     #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
     let odd = BarLayout(rawValue: "scan scan gone inbox desktop dashboard mark|scan")   // never loses one, never shows one twice
-    #expect(odd.pinned == [.scan, .inbox, .desktop, .dashboard] && odd.rest == [.mark, .translate, .study])
+    #expect(odd.pinned == [.scan, .inbox, .desktop] && odd.rest == [.dashboard, .mark, .translate, .study, .settings])   // the bar held four before
 }
 
 @Test func onlyTheChatsPageUnlocks() throws {
