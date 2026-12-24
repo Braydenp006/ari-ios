@@ -1,3 +1,4 @@
+import ActivityKit
 import AVFoundation
 import AriKit
 import LiveKit
@@ -22,8 +23,8 @@ final class Talk: NSObject, ObservableObject {
 
     @Published private(set) var state = State.idle
     @Published private(set) var lines: [Line] = []
-    @Published private(set) var doing = ""        // what Ari's side reports: listening, thinking or speaking
-    @Published private(set) var muted = false
+    @Published private(set) var doing = "" { didSet { if doing != oldValue { updateCard() } } }        // what Ari's side reports: listening, thinking or speaking
+    @Published private(set) var muted = false { didSet { if muted != oldValue { updateCard() } } }
     @Published private(set) var chat: String?     // known from the start in an old chat, or after the first answer in a new one
     @Published var showing = false
     private(set) var big = false
@@ -32,6 +33,7 @@ final class Talk: NSObject, ObservableObject {
     private var looking: String?                  // the preview on screen, for "make it darker"
     private var lastPreview = ""
     private var room: Room?
+    private var card: Activity<TalkAttributes>?   // on the Lock Screen
     private var connecting: Task<Void, Never>?
 
     var isOn: Bool { state == .connecting || state == .live }
@@ -41,6 +43,7 @@ final class Talk: NSObject, ObservableObject {
 
     override private init() {
         super.init()
+        Task { for old in Activity<TalkAttributes>.activities where old.id != card?.id { await old.end(nil, dismissalPolicy: .immediate) } }   // the app was closed while talking
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let ended = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
             if ended { Task { @MainActor in await self?.pickUpAgain() } }
@@ -98,6 +101,7 @@ final class Talk: NSObject, ObservableObject {
             }
             guard self.room === room else { return await room.disconnect() }   // ended while connecting
             state = .live
+            if !rang { showCard() }   // a call has Apple's own screen
             await tellPreview()
             if let first, !first.isEmpty { _ = await type(first) }
         } catch {
@@ -105,6 +109,21 @@ final class Talk: NSObject, ObservableObject {
             let denied = (error as? LiveKitError)?.type == .deviceAccessDenied
             await finish(denied ? .noMicrophone : error as? CallProblem ?? .unreachable)
         }
+    }
+
+    private var cardNow: ActivityContent<TalkAttributes.ContentState> {
+        let word = ["listening": "Listening", "thinking": "Thinking", "speaking": "Speaking"][doing] ?? "Connected"
+        return ActivityContent(state: .init(doing: word, muted: muted), staleDate: Date().addingTimeInterval(900))
+    }
+
+    private func showCard() {
+        guard card == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        card = try? Activity.request(attributes: TalkAttributes(), content: cardNow)
+    }
+
+    private func updateCard() {
+        guard let card else { return }
+        Task { await card.update(cardNow) }   // whatever is true by then
     }
 
     private func nowHears() {
@@ -200,6 +219,10 @@ final class Talk: NSObject, ObservableObject {
 
     private func finish(_ problem: CallProblem?) async {
         Ringer.shared.talkEnded(problem)
+        if let card {
+            self.card = nil
+            await card.end(nil, dismissalPolicy: .immediate)
+        }
         guard let old = room else {
             if let problem { state = .failed(problem) }
             return

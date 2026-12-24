@@ -80,6 +80,17 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(try body(home.answer(list[0], signature: Data([1, 2]))) == ["id": "q1", "answer": "yes", "signature": "AQI="])
 }
 
+@Test func remindsAndWakes() throws {
+    let clock = DateFormatter()
+    clock.locale = Locale(identifier: "en_US_POSIX")
+    clock.dateFormat = "yyyy-MM-dd HH:mm"
+    let six = try #require(clock.date(from: "2027-01-31 18:00"))
+    #expect(Errand("remind/2027-01-31T18:00/Call%20Mom") == .remind("Call Mom", at: six))
+    #expect(Errand("remind//Milk") == .remind("Milk", at: nil))
+    #expect(Errand("alarm/2027-01-31T18:00/Up%2Fout") == .alarm("Up/out", at: six))
+    for bad in ["alarm//Up", "remind/soon/x", "remind/2027-01-31T18:00/", "alarm/2027-13-31T07:00/x", "alarm/2027-01-31T07:00/a/b", "remind/2027-01-31T18:00/a b"] { #expect(Errand(bad) == nil, "\(bad)") }
+}
+
 @Test func opensPreviews() throws {
     let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
     let id = try #require(PreviewID("preview/21b783247316966e"))

@@ -8,6 +8,7 @@ struct AriWidgets: WidgetBundle {
     var body: some Widget {
         CallWidget()
         AgentOnLockScreen()
+        TalkOnLockScreen()
         if #available(iOS 18.0, *) { TalkControl() }
     }
 }
@@ -23,12 +24,61 @@ struct TalkControl: ControlWidget {
     }
 }
 
-struct AgentOnLockScreen: Widget {
-    private let gold = Color(red: 0.812, green: 0.722, blue: 0.486)   // the rest of the look is in App/Look.swift
-    private let line = Color(red: 0.290, green: 0.251, blue: 0.161)
-    private let ink = Color(red: 0.953, green: 0.937, blue: 0.902)
-    private let dim = Color(red: 0.682, green: 0.655, blue: 0.588)
+private let gold = Color(red: 0.812, green: 0.722, blue: 0.486)   // the rest of the look is in App/Look.swift
+private let line = Color(red: 0.290, green: 0.251, blue: 0.161)
+private let ink = Color(red: 0.953, green: 0.937, blue: 0.902)
+private let dim = Color(red: 0.682, green: 0.655, blue: 0.588)
 
+/// Mute and End while you talk to Ari with the phone locked. A call that Ari made has Apple's own buttons.
+struct TalkOnLockScreen: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: TalkAttributes.self) { context in
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Talking with Ari").font(.system(.headline, design: .serif)).foregroundStyle(gold)
+                    status(context)
+                }
+                Spacer(minLength: 0)
+                buttons(context)
+            }
+            .padding()
+            .activityBackgroundTint(.black)
+            .activitySystemActionForegroundColor(gold)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { Text("Ari").foregroundStyle(gold) }
+                DynamicIslandExpandedRegion(.trailing) { status(context) }
+                DynamicIslandExpandedRegion(.bottom) { buttons(context) }
+            } compactLeading: {
+                Image(systemName: "waveform").foregroundStyle(gold)
+            } compactTrailing: {
+                Image(systemName: context.state.muted ? "mic.slash" : "mic").foregroundStyle(gold)
+            } minimal: {
+                Image(systemName: context.state.muted ? "mic.slash" : "waveform").foregroundStyle(gold)
+            }
+        }
+    }
+
+    private typealias Context = ActivityViewContext<TalkAttributes>
+
+    private func status(_ context: Context) -> some View {
+        Text(context.isStale ? "Open Ari to check" : context.state.muted ? "Muted" : context.state.doing).font(.footnote).foregroundStyle(dim)
+    }
+
+    private func buttons(_ context: Context) -> some View {
+        HStack(spacing: 8) {
+            Button(intent: MuteTalk()) { label(context.state.muted ? "Unmute" : "Mute") }.foregroundStyle(ink)
+            Button(intent: EndTalk()) { label("End") }.foregroundStyle(Color(red: 1, green: 0.541, blue: 0.478))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).padding(.horizontal, 12).frame(minHeight: 44).overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
+    }
+}
+
+struct AgentOnLockScreen: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AgentAttributes.self) { context in
             HStack(alignment: .top, spacing: 12) {

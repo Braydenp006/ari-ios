@@ -53,7 +53,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
         NSMicrophoneUsageDescription: Ari listens to you while you talk.
         NSContactsUsageDescription: Finds the number when you ask Ari to text someone. Your contacts stay on this phone.
-        NSCameraUsageDescription: Used when you take a photo for a chat.
+        NSCameraUsageDescription: Used when you take a photo or scan a document for a chat.
+        NSRemindersFullAccessUsageDescription: Adds a reminder when you ask Ari for one. iOS has no smaller permission; Ari never reads your reminders.
+        NSAlarmKitUsageDescription: Sets an alarm when you ask Ari for one.
         NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
         NSFaceIDUsageDescription: Confirms it's you before Ari does something risky.
         NSLocalNetworkUsageDescription: Ari's server is on your home network.

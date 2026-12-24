@@ -79,9 +79,9 @@ public struct Home: Codable, Equatable, Sendable {
 
     public func register(faceKey: Data) -> URLRequest { request("device", ["face": faceKey.base64EncodedString()]) }
 
-    /// Also says that this version of the app can show messages, so they stop going through ntfy.
+    /// Also says what this version of the app can do: show messages, and add reminders and alarms.
     public func register(pushToken: Data) -> URLRequest {
-        request("device", ["push": Self.hex(pushToken), "notices": true])
+        request("device", ["push": Self.hex(pushToken), "notices": true, "reminders": true])
     }
 
     /// Apple's address for ringing this phone.
@@ -231,7 +231,7 @@ public enum NoticeKind: String, CaseIterable, Sendable {
         case .replies: "Replies"
         case .tasks: "Scheduled tasks"
         case .updates: "Updates"
-        case .errands: "Directions and texts"
+        case .errands: "Directions, texts and reminders"
         case .messages: "Other messages"
         }
     }
@@ -252,17 +252,20 @@ public struct Notice: Decodable, Equatable, Identifiable, Sendable {
 
 public struct Session: Decodable, Sendable { let session: String }
 
-/// Something Ari asks the phone to open: "maps/google/driving/<place>" or "text/<name or number>/<message>", from notify/notify.py.
+/// Something Ari asks the phone to open: "maps/google/driving/<place>" or "text/<name or number>/<message>",
+/// "remind/<time or empty>/<text>" or "alarm/<time>/<label>", from notify/notify.py. The time is on the phone's own clock.
 public enum Errand: Equatable, Sendable {
     case map(URL)
     case text(to: String, message: String)
+    case remind(String, at: Date?)
+    case alarm(String, at: Date)
 
     /// What Apple's push says instead of the real thing.
     public static let push = "errand"
 
     public init?(_ text: String) {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard parts.last?.isEmpty == false, parts.allSatisfy({ $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.~%-".contains($0)) } }) else { return nil }
+        guard parts.last?.isEmpty == false, parts.allSatisfy({ $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.~%:-".contains($0)) } }) else { return nil }
         if parts.count == 4, parts[0] == "maps", ["driving", "walking", "transit", "cycling"].contains(parts[2]) {
             let (how, place) = (parts[2] == "cycling" && parts[1] == "google" ? "bicycling" : parts[2], parts[3])
             let link = ["google": "https://www.google.com/maps/dir/?api=1&destination=\(place)&travelmode=\(how)", "apple": "https://maps.apple.com/directions?destination=\(place)&mode=\(how)"][parts[1]]
@@ -270,9 +273,20 @@ public enum Errand: Equatable, Sendable {
             self = .map(url)
         } else if parts.count == 3, parts[0] == "text", let to = parts[1].removingPercentEncoding, let message = parts[2].removingPercentEncoding {
             self = .text(to: to, message: message)
+        } else if parts.count == 3, let text = parts[2].removingPercentEncoding, parts[0] == "remind", parts[1].isEmpty || Self.time(parts[1]) != nil {
+            self = .remind(text, at: Self.time(parts[1]))
+        } else if parts.count == 3, let text = parts[2].removingPercentEncoding, parts[0] == "alarm", let time = Self.time(parts[1]) {
+            self = .alarm(text, at: time)
         } else {
             return nil
         }
+    }
+
+    private static func time(_ text: String) -> Date? {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return format.date(from: text)
     }
 }
 
@@ -300,7 +314,8 @@ public struct Made: Decodable, Equatable, Sendable {
         public let answer: String?
 
         public var isPart: Bool { file.hasSuffix(".glb") }
-        public var isVideo: Bool { file.hasSuffix(".mp4") }
+        /// A video or a sound is changed in its chat, by the agent that made it.
+        public var isRecording: Bool { file.hasSuffix(".mp4") || file.hasSuffix(".m4a") }
         /// What you save or share: a part as STL, which slicers read.
         public var export: String { isPart ? file.replacingOccurrences(of: ".glb", with: ".stl") : file }
     }

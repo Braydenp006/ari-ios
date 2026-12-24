@@ -9,6 +9,8 @@ final class Chats: NSObject, ObservableObject {
     let web = {
         let setup = WKWebViewConfiguration()
         setup.applicationNameForUserAgent = "Mobile/15E148 AriSaves"   // webui/loader.js shows download buttons when it sees this
+        setup.allowsInlineMediaPlayback = true
+        setup.mediaTypesRequiringUserActionForPlayback = []   // Read aloud fetches the sound first, so iOS no longer sees the tap
         return WKWebView(frame: .zero, configuration: setup)
     }()
     @Published private(set) var open: String?   // the chat on screen

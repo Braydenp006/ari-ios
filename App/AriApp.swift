@@ -1,4 +1,5 @@
 import AriKit
+import Network
 import SwiftUI
 import WidgetKit
 
@@ -63,6 +64,11 @@ final class Ari: ObservableObject {
     @Published var talkIn: String?       // the same, with its Talk button
     @Published var offered: Home?
     @Published var problem: String?
+    @Published private(set) var offline: String?   // why the server can't be reached; nil when it can
+    private let network = NWPathMonitor()
+    private var misses = 0
+
+    private init() { network.start(queue: .main) }
 
     func pair(_ new: Home) async {
         do {
@@ -82,9 +88,23 @@ final class Ari: ObservableObject {
     func refresh() async {
         guard let home else { return }
         let before = (approvals, notices)
-        if let list: [Approval] = await fetch(home.openApprovals), approvals != list { approvals = list }
+        let list: [Approval]? = await fetch(home.openApprovals)
+        guard !Task.isCancelled else { return }
+        misses = list == nil ? misses + 1 : 0
+        let why = misses < 2 ? nil : unreachable
+        if offline != why { offline = why }
+        guard let list else { return }
+        if approvals != list { approvals = list }
         if let list: [Notice] = await fetch(home.recentNotices), notices != list { notices = list }
         if before != (approvals, notices) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    /// iOS doesn't say which VPN is on, only that there is one.
+    private var unreachable: String {
+        let path = network.currentPath
+        if path.status != .satisfied { return "This phone has no internet connection." }
+        if path.availableInterfaces.contains(where: { $0.type == .other }) { return "WireGuard is on, but Ari's server isn't answering." }
+        return "Can't reach Ari. If you're not at home, turn WireGuard on."
     }
 
     func open(_ notice: Notice) async {
@@ -95,8 +115,24 @@ final class Ari: ObservableObject {
         case .text(let to, let message):
             guard Draft.possible else { return problem = "This phone can't send texts.\n\n\(message)" }
             draft = await Draft(to: Draft.number(for: to), message: message)
+        case .remind(let text, let time):
+            guard await add({ try await Later.remind(text, at: time) }) else { return }
+        case .alarm(let label, let time):
+            guard await add({ try await Later.alarm(label, at: time) }) else { return }
         }
         await clear([notice])
+    }
+
+    /// When it doesn't work, the message stays in the inbox to try again.
+    private func add(_ what: () async throws -> String) async -> Bool {
+        do {
+            let done = try await what()
+            if !Talk.shared.isOn { problem = done }   // while talking, Ari says it
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
     }
 
     /// Apple's push doesn't say what an errand is, so it's looked up.

@@ -1,5 +1,6 @@
 import AriKit
 import SwiftUI
+import VisionKit
 
 /// Chats, with a thin bar on top for talking and approvals.
 struct MainView: View {
@@ -8,16 +9,19 @@ struct MainView: View {
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
+    @State private var scanning = false
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
         case talk
+        case scan
         case draft(Draft)
         case page(Ari.Page)
 
         var id: String {
             switch self {
             case .talk: "talk"
+            case .scan: "scan"
             case .draft(let draft): "draft \(draft.message)"
             case .page(let page): page.rawValue
             }
@@ -25,18 +29,22 @@ struct MainView: View {
     }
 
     /// A preview is drawn over the chats, not in a sheet, so the others make room for it and come back afterwards.
-    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (talk.showing ? .talk : nil)) }
+    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (scanning ? .scan : talk.showing ? .talk : nil)) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
     var body: some View {
         VStack(spacing: 0) {
             bar
+            if let why = ari.offline, !chats.failed {
+                Text(why).font(.footnote).foregroundStyle(Color.warning).frame(maxWidth: .infinity).padding(.horizontal).padding(.vertical, 6)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+            }
             ChatsView(chats: chats)
                 .overlay {
                     if chats.failed {
                         VStack(spacing: 16) {
-                            Text(CallProblem.unreachable.text)
+                            Text(ari.offline ?? CallProblem.unreachable.text).multilineTextAlignment(.center)
                             Button("Try again") { chats.retry() }.buttonStyle(.ledger(.main))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,6 +59,7 @@ struct MainView: View {
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
+            case .scan: ScanView { pages in scanning = false; Task { await send(pages) } }.ignoresSafeArea()
             case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
             case .page(.inbox): InboxView(ari: ari)
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
@@ -64,6 +73,9 @@ struct MainView: View {
         }
         .onChange(of: talk.isOn) { _, on in
             if !on, let chat = talk.chat { chats.show(chat) }   // what was said is in the chat now
+        }
+        .onChange(of: ari.offline) { _, why in
+            if why == nil, chats.failed { chats.retry() }   // it's back
         }
         .onChange(of: ari.chatToOpen, initial: true) { _, chat in
             guard let chat else { return }
@@ -85,7 +97,7 @@ struct MainView: View {
             while phase == .active, !Task.isCancelled {
                 await ari.refresh()
                 await Agents.shared.refresh()
-                try? await Task.sleep(for: .seconds(10))
+                try? await Task.sleep(for: .seconds(ari.offline == nil ? 10 : 3))
             }
         }
     }
@@ -96,17 +108,28 @@ struct MainView: View {
         if ari.draft != nil {
             ari.draft = nil
         } else if ari.preview == nil {   // with a preview, the app closed it to make room
-            if ari.page != nil { ari.page = nil } else { talk.showing = false }
+            if ari.page != nil { ari.page = nil } else if scanning { scanning = false } else { talk.showing = false }
         }
         sheet = wanted
     }
 
+    /// Into the chat on screen, or notes in a new one.
+    private func send(_ pages: [UIImage]) async {
+        guard !pages.isEmpty else { return }
+        let chat = chats.open, name = "Scan \(Date().formatted(.iso8601.year().month().day())).pdf"
+        let sent = (try? await ari.send(chats.home.share(Scan.pdf(pages), name: name, to: chat))) == 200
+        ari.problem = !sent ? "The scan didn't reach Ari, so it wasn't saved. Scan it again once Ari can be reached." : chat == nil ? "Scan sent. Ari's notes come in a new chat." : "Scan sent. It's added to this chat in a moment."
+    }
+
     private var bar: some View {
-        HStack {
+        HStack(spacing: 0) {
             icon(ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill", ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve", .inbox)
             icon("display", "Desktop", .desktop)
             icon("gauge.with.dots.needle.33percent", "Dashboard", .dashboard)
-            Spacer()
+            Button { scanning = true } label: { barIcon("doc.viewfinder") }
+                .accessibilityLabel("Scan a document")
+                .disabled(!VNDocumentCameraViewController.isSupported)
+            Spacer(minLength: 8)
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }
             } label: {
@@ -117,6 +140,7 @@ struct MainView: View {
                 Button { Task { await talk.end() } } label: { Image(systemName: "xmark") }
                     .buttonStyle(.ledger(.danger, slim: true))
                     .accessibilityLabel("End")
+                    .padding(.leading, 8)
             }
         }
         .padding(.horizontal)
@@ -125,8 +149,10 @@ struct MainView: View {
     }
 
     private func icon(_ image: String, _ name: String, _ page: Ari.Page) -> some View {
-        Button { ari.page = page } label: { Image(systemName: image).font(.body).frame(width: 44, height: 32).contentShape(Rectangle().inset(by: -6)) }.accessibilityLabel(name)
+        Button { ari.page = page } label: { barIcon(image) }.accessibilityLabel(name)
     }
+
+    private func barIcon(_ image: String) -> some View { Image(systemName: image).font(.body).frame(width: 44, height: 32).contentShape(Rectangle().inset(by: -6)) }
 }
 
 /// Shown until the phone is paired.

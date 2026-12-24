@@ -74,7 +74,7 @@ struct PreviewView: View {
             }
             if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.vertical, 6) }
             if case .failed(let why) = talk.state { Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.vertical, 6) }
-            if shown?.isVideo == true {   // a video is changed in its chat, by the agent that made it
+            if shown?.isRecording == true {
                 talking.padding(10)
             } else {
                 TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(talking)) { await change($0) }
