@@ -84,9 +84,12 @@ private extension ServerPageView {
 }
 
 extension Ari {
-    /// For pages from the server. They keep nothing, and share no login with the chats.
+    /// In memory only, and gone when the app closes. Shared, so the 3D viewer and pictures load once and not for every preview.
+    private static let kept = WKWebsiteDataStore.nonPersistent()
+
+    /// For pages from the server. They keep nothing on the phone, and share no login with the chats.
     static func pageView(_ setup: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
-        setup.websiteDataStore = .nonPersistent()
+        setup.websiteDataStore = kept
         return WKWebView(frame: .zero, configuration: setup)
     }
 
