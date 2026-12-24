@@ -241,7 +241,8 @@ final class Talk: NSObject, ObservableObject {
         guard let room, state == .live, on != (filming != nil) else { return }
         photo = ""
         do {
-            guard await !on || AVCaptureDevice.requestAccess(for: .video) else {
+            let allowed = on ? await AVCaptureDevice.requestAccess(for: .video) : true
+            guard allowed else {
                 photo = "Ari can't use the camera. Turn it on in Settings, under Apps, Ari."
                 return
             }
