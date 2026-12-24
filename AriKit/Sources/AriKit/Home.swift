@@ -156,10 +156,13 @@ public struct Home: Codable, Equatable, Sendable {
     /// Every chat's name, for picking one.
     public var everyChat: URLRequest { request("desktop/chats") }
 
-    /// Something shared from another app: a link or text, or a file with its name. A video has no data here and is uploaded from its file. With a chat, it's added there as a reference.
-    public func share(_ data: Data?, name: String? = nil, to chat: String? = nil) -> URLRequest {
+    /// Every folder, each with its whole path.
+    public var everyFolder: URLRequest { request("desktop/folders") }
+
+    /// Something shared from another app: a link or text, or a file with its name. A video has no data here and is uploaded from its file. With a chat, it's added there as a reference; with a folder, its own chat goes in there.
+    public func share(_ data: Data?, name: String? = nil, to chat: String? = nil, in folder: String? = nil) -> URLRequest {
         var request = request("share")
-        let more = [("name", name), ("chat", chat)].compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
+        let more = [("name", name), ("chat", chat), ("folder", folder)].compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
         if !more.isEmpty {
             var parts = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
             parts.queryItems = more

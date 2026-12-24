@@ -33,10 +33,21 @@ struct TalkView: View {
                 }
                 .onChange(of: talk.lines.last?.text) { if let last = talk.lines.last { scroll.scrollTo(last.id, anchor: .bottom) } }
             }
+            if talk.isOn, talk.working {
+                HStack(spacing: 12) {
+                    Text("Working on it. You can hang up.").font(.footnote).foregroundStyle(Color.dim)
+                    Spacer(minLength: 0)
+                    Button("Stop the work") { Task { await talk.stopWork() } }.buttonStyle(.ledger())
+                }
+                .padding(.horizontal)
+            }
             if !talk.photo.isEmpty { Text(talk.photo).font(.footnote).foregroundStyle(Color.dim) }
             HStack(spacing: 8) {
                 if talk.isOn {
                     Button(talk.muted ? "Unmute" : "Mute") { Task { await talk.toggleMute() } }.buttonStyle(.ledger(wide: true))
+                    if let loud = talk.loud {
+                        Button(loud ? "Earpiece" : "Speaker") { talk.toggleSpeaker() }.buttonStyle(.ledger(wide: true))
+                    }
                     Button("Camera") { camera = true }
                         .buttonStyle(.ledger(wide: true))
                         .disabled(talk.state != .live || !UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -46,6 +57,8 @@ struct TalkView: View {
                     Button("Try again") { Task { await talk.start(in: talk.chat) } }.buttonStyle(.ledger(.main, wide: true))
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .padding(.horizontal)
             TypeBar(prompt: "Type instead", enabled: talk.state == .live) { await talk.type($0) }
         }

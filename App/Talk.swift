@@ -27,6 +27,8 @@ final class Talk: NSObject, ObservableObject {
     @Published private(set) var muted = false { didSet { if muted != oldValue { updateCard() } } }
     @Published private(set) var chat: String?     // known from the start in an old chat, or after the first answer in a new one
     @Published var showing = false
+    @Published private(set) var loud: Bool?       // on the speaker, or on the earpiece; nil with headphones or in the car
+    @Published private(set) var working = false   // the agent is busy with something; it carries on after the call
     private(set) var big = false
     @Published private(set) var hears = false     // recording already, while still connecting
     @Published private(set) var photo = ""        // what happened to the last photo
@@ -48,15 +50,19 @@ final class Talk: NSObject, ObservableObject {
             let ended = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
             if ended { Task { @MainActor in await self?.pickUpAgain() } }
         }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.findSpeaker() }
+        }
     }
 
     /// `big` covers the chats, which are still loading when Siri opened the app.
-    /// `rang`: you answered Ari's call, so iOS handles the sound (Ringer) and the phone may be locked. `first` is said for you.
-    func start(in chat: String?, big: Bool = false, rang: Bool = false, first: String? = nil) async {
+    /// `rang`: Ari called, so it says why. `answered`: you picked up a call, so the phone may be locked. `first` is said for you.
+    func start(in chat: String?, big: Bool = false, rang: Bool = false, answered: Bool = false, first: String? = nil) async {
         if big, isOn { showing = true }
+        if !answered, !isOn, Ari.shared.home != nil, Ringer.shared.inCar, await Ringer.shared.ringBack(in: chat, first: first) { return }
         guard !isOn, let home = Ari.shared.home else { return }
         state = .connecting   // before anything waits, so a second tap can't start another one
-        (lines, doing, muted, showing, photo, lastPreview) = ([], "", false, true, "", "")
+        (lines, doing, muted, showing, photo, lastPreview, working) = ([], "", false, true, "", "", false)
         self.chat = chat
         self.big = big
         hears = false
@@ -67,7 +73,7 @@ final class Talk: NSObject, ObservableObject {
         let room = Room()
         self.room = room
         room.add(delegate: self)
-        connecting = Task { await connect(room, home, chat, rang: rang, first: first) }
+        connecting = Task { await connect(room, home, chat, rang: rang, answered: answered, first: first) }
     }
 
     func end() async { await finish(nil) }
@@ -83,16 +89,36 @@ final class Talk: NSObject, ObservableObject {
         }
     }
 
-    private func connect(_ room: Room, _ home: Home, _ chat: String?, rang: Bool, first: String?) async {
+    func toggleSpeaker() { speaker(loud != true) }
+
+    private func speaker(_ on: Bool) {
+        if Ringer.shared.hasCall {
+            guard !on || AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType == .builtInReceiver else { return findSpeaker() }   // never away from headphones
+            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(on ? .speaker : .none)
+        } else {
+            AudioManager.shared.isSpeakerOutputPreferred = on
+        }
+        findSpeaker()
+    }
+
+    private func findSpeaker() {
+        let now = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType
+        loud = now == .builtInSpeaker ? true : now == .builtInReceiver ? false : nil
+    }
+
+    private func connect(_ room: Room, _ home: Home, _ chat: String?, rang: Bool, answered: Bool, first: String?) async {
         do {
             try await listen(to: room)
             let pass = Task { try await ticket(home, chat, rang: rang) }   // meanwhile the app comes on screen
-            if rang {
+            if answered {
                 try await join(room, pass.value)
             } else {
                 for _ in 0 ..< 100 where UIApplication.shared.applicationState != .active {   // iOS refuses the microphone until then
                     try await Task.sleep(for: .milliseconds(50))
                 }
+                let isCall = await Ringer.shared.begin()
+                try Task.checkCancellation()
+                if isCall { speaker(true) }   // you're looking at the phone, not holding it to your ear
                 // What you say while it's still connecting is recorded, and Ari hears it afterwards.
                 try await room.withPreConnectAudio { [weak self] in
                     await self?.nowHears()
@@ -101,7 +127,9 @@ final class Talk: NSObject, ObservableObject {
             }
             guard self.room === room else { return await room.disconnect() }   // ended while connecting
             state = .live
-            if !rang { showCard() }   // a call has Apple's own screen
+            Ringer.shared.connected()
+            findSpeaker()
+            if !answered { showCard() }   // a call you answered has Apple's own screen
             await tellPreview()
             if let first, !first.isEmpty { _ = await type(first) }
         } catch {
@@ -185,6 +213,12 @@ final class Talk: NSObject, ObservableObject {
         return true
     }
 
+    /// Ends what the agent is doing, not the conversation.
+    func stopWork() async {
+        guard let room, state == .live else { return }
+        _ = try? await room.localParticipant.sendText("stop", for: "ari.stop")
+    }
+
     /// Ari sees it with the next thing you say.
     func send(_ image: UIImage) async {
         guard let room, state == .live else { return }
@@ -233,6 +267,8 @@ final class Talk: NSObject, ObservableObject {
         state = problem.map(State.failed) ?? .idle
         if problem == nil { showing = false }
         await old.disconnect()
+        if working, UIApplication.shared.applicationState == .active { await Agents.shared.refresh(leaving: true) }   // it's still at it: the Lock Screen gets its Stop button
+        working = false
     }
 }
 
@@ -247,6 +283,7 @@ extension Talk: RoomDelegate {
             guard room === self.room else { return }
             if let state = now["lk.agent.state"] { doing = state }
             if let id = now["ari.chat"] { chat = id }
+            working = now["ari.work"] == "1"
             if now["ari.photo"] != nil, photo == "Sending the photo…" { photo = "Ari can see it. Ask away." }
             if let new = now["ari.preview"], new != lastPreview {   // "<id> <changes with every version>"
                 lastPreview = new

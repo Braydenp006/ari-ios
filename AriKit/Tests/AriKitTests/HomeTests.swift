@@ -128,7 +128,7 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let link = home.share(Data("https://example.com".utf8))
     #expect(link.url?.absoluteString == "http://192.168.2.9:8112/share" && link.httpMethod == "POST" && link.httpBody == Data("https://example.com".utf8))
     #expect(home.share(Data([1]), name: "a b&c.pdf").url?.absoluteString == "http://192.168.2.9:8112/share?name=a%20b%26c.pdf")
-    #expect(home.share(Data([1]), name: "a.pdf", to: "c1").url?.query == "name=a.pdf&chat=c1" && home.share(Data([1]), to: "c1").url?.query == "chat=c1")
+    #expect(home.share(Data([1]), name: "a.pdf", to: "c1").url?.query == "name=a.pdf&chat=c1" && home.share(Data([1]), to: "c1").url?.query == "chat=c1" && home.share(Data([1]), in: "f1").url?.query == "folder=f1")
     #expect(home.share(Data([1]), name: "a b&c.pdf").value(forHTTPHeaderField: "Authorization") == "Bearer \(key)")
 }
 

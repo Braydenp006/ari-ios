@@ -4,7 +4,8 @@ import CallKit
 import LiveKit
 import PushKit
 
-/// Ari ringing you, when you asked for a call. iOS shows it like any phone call, on the Lock Screen and in the car.
+/// Every conversation is a call to iOS, so it has Apple's banner and controls: Ari ringing you, or you pressing Talk.
+/// In the car Talk makes Ari ring you, because a call you start from an app may not show on the car's screen.
 /// The server sends a notification by itself when nobody answers: answering clears the message it came from.
 @MainActor
 final class Ringer: NSObject {
@@ -15,9 +16,13 @@ final class Ringer: NSObject {
         let chat: String
         let notice: String
         var answered = false
+        var mine = false       // you started it, so Ari doesn't open with why it called
+        var rung = false
+        var first: String?     // said for you once it's connected
     }
 
     private var call: Call?
+    private var soundOn = false   // iOS gave the call the sound
     private var registry: PKPushRegistry?
     private let provider: CXProvider
 
@@ -54,8 +59,54 @@ final class Ringer: NSObject {
         CXCallController().request(CXTransaction(action: CXSetMutedCallAction(call: call.id, muted: on))) { _ in }
     }
 
+    /// iOS handles the sound now, not LiveKit.
+    var hasCall: Bool { call?.answered == true }
+
+    var inCar: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio } }
+
+    /// You pressed Talk. False when iOS wouldn't make it a call: then it goes on without one.
+    func begin() async -> Bool {
+        guard call == nil else { return false }
+        let new = Call(id: UUID(), chat: "", notice: "", answered: true, mine: true)
+        call = new
+        soundOn = false
+        do {
+            try await CXCallController().request(CXTransaction(action: CXStartCallAction(call: new.id, handle: CXHandle(type: .generic, value: "Ari"))))
+        } catch {
+            if call?.id == new.id { close() }
+            return false
+        }
+        for _ in 0 ..< 60 {
+            guard call?.id == new.id else { return false }   // ended meanwhile
+            if soundOn { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        provider.reportCall(with: new.id, endedAt: nil, reason: .failed)
+        close()
+        return false
+    }
+
+    /// The conversation you started is on.
+    func connected() {
+        guard let call, call.mine, !call.rung else { return }
+        provider.reportOutgoingCall(with: call.id, connectedAt: nil)
+    }
+
+    /// You pressed Talk in the car: Ari rings, and you answer on the car's screen.
+    func ringBack(in chat: String?, first: String?) async -> Bool {
+        guard call == nil else { return true }   // it's ringing already
+        await withCheckedContinuation { done in ring(chat: chat, notice: nil, mine: true, first: first) { done.resume() } }
+        return call != nil
+    }
+
+    private func prepareSound() {
+        // The category has to be set before iOS turns the sound on, which it does once the call's action is fulfilled.
+        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+    }
+
     private func close() {
         call = nil
+        soundOn = false
         ownAudio(false)
     }
 
@@ -65,8 +116,8 @@ final class Ringer: NSObject {
         try? AudioManager.shared.setEngineAvailability(on ? .none : .default)
     }
 
-    private func ring(chat: String?, notice: String?, done: @escaping () -> Void) {
-        let new = Call(id: UUID(), chat: chat ?? "", notice: notice ?? "")
+    private func ring(chat: String?, notice: String?, mine: Bool = false, first: String? = nil, done: @escaping () -> Void) {
+        let new = Call(id: UUID(), chat: chat ?? "", notice: notice ?? "", mine: mine, rung: true, first: first)
         let caller = CXCallUpdate()
         caller.remoteHandle = CXHandle(type: .generic, value: "Ari")
         caller.localizedCallerName = "Ari"
@@ -117,13 +168,25 @@ extension Ringer: @preconcurrency CXProviderDelegate {
         guard let now = call, now.id == action.callUUID else { return action.fail() }
         call?.answered = true
         ownAudio(true)
-        // The category has to be set before iOS turns the sound on, which it does once this action is fulfilled.
-        try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+        prepareSound()
         action.fulfill()
         Task {
-            await Talk.shared.start(in: now.chat.isEmpty ? nil : now.chat, rang: true)
+            await Talk.shared.start(in: now.chat.isEmpty ? nil : now.chat, rang: !now.mine, answered: true, first: now.first)
             if let home = Ari.shared.home, !now.notice.isEmpty { _ = try? await Ari.shared.send(home.clear(notice: now.notice)) }
         }
+    }
+
+    func provider(_: CXProvider, perform action: CXStartCallAction) {
+        guard let now = call, now.id == action.callUUID else { return action.fail() }
+        ownAudio(true)
+        prepareSound()
+        let about = CXCallUpdate()
+        about.localizedCallerName = "Ari"
+        about.hasVideo = false
+        (about.supportsHolding, about.supportsDTMF, about.supportsGrouping, about.supportsUngrouping) = (false, false, false, false)
+        provider.reportCall(with: now.id, updated: about)
+        provider.reportOutgoingCall(with: now.id, startedConnectingAt: nil)
+        action.fulfill()
     }
 
     func provider(_: CXProvider, perform action: CXEndCallAction) {
@@ -139,7 +202,10 @@ extension Ringer: @preconcurrency CXProviderDelegate {
         Task { if Talk.shared.muted != on { await Talk.shared.toggleMute() } }
     }
 
-    func provider(_: CXProvider, didActivate _: AVAudioSession) { try? AudioManager.shared.setEngineAvailability(.default) }
+    func provider(_: CXProvider, didActivate _: AVAudioSession) {
+        try? AudioManager.shared.setEngineAvailability(.default)
+        soundOn = true
+    }
 
     func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
         if call != nil { try? AudioManager.shared.setEngineAvailability(.none) }

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// "Ari" in the share sheet: sends a link, some text, a picture, a PDF or a video to the server, which answers with a notification.
 /// It only shows a small banner at the top; the app you shared from stays visible behind it.
-/// For a few seconds the banner offers to add it to a chat, as a reference. Without a tap it's sent as usual.
+/// For a few seconds the banner offers a folder for its chat, or adding it to a chat as a reference. Without a tap it's sent as usual.
 final class ShareController: UIViewController {
     private let message = UILabel()
     private let choose = UIButton(type: .system)
@@ -26,7 +26,7 @@ final class ShareController: UIViewController {
         banner.layer.borderWidth = 1
         banner.layer.borderColor = UIColor(red: 0.812, green: 0.722, blue: 0.486, alpha: 1).cgColor
         view.addSubview(banner)
-        choose.setTitle("Add to a chat", for: .normal)
+        choose.setTitle("Choose where", for: .normal)
         choose.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
         choose.titleLabel?.adjustsFontForContentSizeCategory = true
         choose.tintColor = UIColor(red: 0.812, green: 0.722, blue: 0.486, alpha: 1)
@@ -56,19 +56,21 @@ final class ShareController: UIViewController {
     private func pick() {
         sending?.cancel()
         choose.isHidden = true
-        message.text = "Getting your chats…"
+        message.text = "Getting your chats and folders…"
         Task {
             guard let home = HomeStore.load(), let (data, _) = try? await URLSession.shared.data(for: home.everyChat),
                   let chats = try? JSONDecoder().decode([ChatName].self, from: data) else {
                 return await send(note: "Your chats didn't load, so it gets its own.")
             }
-            let picker = UIHostingController(rootView: ChatPicker(chats: chats) { [weak self] chat in
+            let found = try? await URLSession.shared.data(for: home.everyFolder).0   // an older server has none: then it's just the chats
+            let folders = found.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
+            let picker = UIHostingController(rootView: PlacePicker(folders: folders, chats: chats) { [weak self] place in
                 self?.dismiss(animated: true)
-                guard let chat else {
+                guard let place else {
                     self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
                     return
                 }
-                Task { await self?.send(to: chat) }
+                Task { await self?.send(to: place) }
             })
             picker.overrideUserInterfaceStyle = .dark
             picker.isModalInPresentation = true   // left with Cancel or a chat, so nothing is lost by a swipe
@@ -76,7 +78,7 @@ final class ShareController: UIViewController {
         }
     }
 
-    private func send(to chat: ChatName? = nil, note: String? = nil) async {
+    private func send(to place: Place? = nil, note: String? = nil) async {
         choose.isHidden = true
         message.text = "Sending to Ari…"
         do {
@@ -87,16 +89,16 @@ final class ShareController: UIViewController {
                 let size = try video.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard size <= 200_000_000 else { throw Problem("That video is over 200 MB, which is too big to send. Trim it first.") }
                 let progress = Sent { [weak self] part in self?.message.text = "Sending to Ari… \(Int(part * 100))%" }
-                guard let sent = try? await URLSession.shared.upload(for: home.share(nil, name: video.lastPathComponent, to: chat?.id), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
+                guard let sent = try? await URLSession.shared.upload(for: home.share(nil, name: video.lastPathComponent, to: place?.chat, in: place?.folder), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
             } else {
                 guard let (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
                 guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
-                guard let sent = try? await URLSession.shared.data(for: home.share(data, name: name, to: chat?.id)) else { throw Problem(CallProblem.unreachable.text) }
+                guard let sent = try? await URLSession.shared.data(for: home.share(data, name: name, to: place?.chat, in: place?.folder)) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
             }
             guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Ari's server didn't take it.") }
-            message.text = note ?? chat.map { "Adding to \($0.title)" } ?? "Sent to Ari"
+            message.text = note ?? place.map { "Adding to \($0.title)" } ?? "Sent to Ari"
             UIAccessibility.post(notification: .announcement, argument: message.text)
             try? await Task.sleep(for: .milliseconds(note == nil ? 700 : 2500))
         } catch {
@@ -173,16 +175,24 @@ private final class Sent: NSObject, URLSessionTaskDelegate {
     }
 }
 
-private struct ChatPicker: View {
+private enum Place {
+    case inFolder(ChatName), inChat(ChatName)
+    var folder: String? { if case .inFolder(let it) = self { it.id } else { nil } }
+    var chat: String? { if case .inChat(let it) = self { it.id } else { nil } }
+    var title: String { switch self { case .inFolder(let it), .inChat(let it): it.title } }
+}
+
+private struct PlacePicker: View {
+    let folders: [ChatName]
     let chats: [ChatName]
-    let pick: (ChatName?) -> Void
+    let pick: (Place?) -> Void
     @State private var words = ""
     private let line = Color(red: 0.290, green: 0.251, blue: 0.161)
 
     var body: some View {
         VStack(spacing: 12) {   // the look is in App/Look.swift; iOS's own bar would make the button Liquid Glass
             HStack {
-                Text("Add to a chat").font(.system(.headline, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text("Where should it go?").font(.system(.headline, design: .serif)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Cancel") { pick(nil) }
                     .buttonStyle(.plain)
@@ -195,8 +205,9 @@ private struct ChatPicker: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
-            List(chats.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }) { chat in
-                Button(chat.title) { pick(chat) }.foregroundStyle(.primary).listRowBackground(Color.black).listRowSeparatorTint(line)
+            List {
+                rows("New chat in a folder", folders) { .inFolder($0) }
+                rows("Add to a chat", chats) { .inChat($0) }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -204,5 +215,18 @@ private struct ChatPicker: View {
         .padding([.horizontal, .top])
         .background(.black)
         .tint(Color(red: 0.812, green: 0.722, blue: 0.486))
+    }
+
+    @ViewBuilder private func rows(_ title: String, _ all: [ChatName], _ place: @escaping (ChatName) -> Place) -> some View {
+        let found = all.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
+        if !found.isEmpty {
+            Section {
+                ForEach(found) { one in
+                    Button(one.title) { pick(place(one)) }.foregroundStyle(.primary).listRowBackground(Color.black).listRowSeparatorTint(line)
+                }
+            } header: {
+                Text(title).font(.system(.subheadline, design: .serif)).foregroundStyle(.tint)
+            }
+        }
     }
 }
