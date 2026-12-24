@@ -47,6 +47,10 @@ targets:
           - CFBundleURLName: com.braydenp.ari
             CFBundleURLSchemes: [ari]
         UILaunchScreen: {}
+        UIApplicationShortcutItems:   # holding the icon; App/QuickActions.swift runs them
+          - {UIApplicationShortcutItemType: talk, UIApplicationShortcutItemTitle: Talk, UIApplicationShortcutItemIconSymbolName: waveform}
+          - {UIApplicationShortcutItemType: scan, UIApplicationShortcutItemTitle: Scan a document, UIApplicationShortcutItemIconSymbolName: doc.viewfinder}
+          - {UIApplicationShortcutItemType: inbox, UIApplicationShortcutItemTitle: Inbox, UIApplicationShortcutItemIconSymbolName: tray}
         UIBackgroundModes: [audio, voip]   # voip: Ari can ring this phone
         NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

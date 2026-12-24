@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -60,6 +63,9 @@ public struct Home: Codable, Equatable, Sendable {
 
     /// Typed into a notification. The answer comes back as the next one.
     public func reply(in chat: String, _ text: String) -> URLRequest { request("reply", ["id": chat, "text": text]) }
+
+    /// From Shortcuts: a new chat. The answer comes as a notification.
+    public func send(_ text: String) -> URLRequest { request("send", ["text": text]) }
 
     /// Agents at work now, as a list of `Working`.
     public var agents: URLRequest { request("agents") }

@@ -7,6 +7,7 @@ import WidgetKit
 struct AriWidgets: WidgetBundle {
     var body: some Widget {
         CallWidget()
+        WaitingWidget()
         AgentOnLockScreen()
         TalkOnLockScreen()
         if #available(iOS 18.0, *) { TalkControl() }

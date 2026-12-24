@@ -23,7 +23,7 @@ struct AriApp: App {
             .tint(.gold)
             .preferredColorScheme(.dark)
             .onOpenURL { link in
-                if let chat = Home.chat(inLink: link) { ari.open(chat) } else { ari.offered = Home(link: link.absoluteString) }
+                if let chat = Home.chat(inLink: link) { ari.open(chat) } else if link.host == "inbox" { ari.open("") } else { ari.offered = Home(link: link.absoluteString) }
             }
             .alert("Pair with Ari?", isPresented: Binding(get: { ari.offered != nil }, set: { if !$0 { ari.offered = nil } }), presenting: ari.offered) { new in
                 Button("Pair") { Task { await ari.pair(new) } }
@@ -51,6 +51,7 @@ final class Ari: ObservableObject {
     @Published private(set) var approvals: [Approval] = []
     @Published private(set) var notices: [Notice] = []
     @Published var page: Page?
+    @Published var scanning = false
     @Published var preview: PreviewID?
     var tapped: Tapped?                  // the picture in a chat that a preview grows out of, if it started with one
 
@@ -152,6 +153,7 @@ final class Ari: ObservableObject {
             Talk.shared.showing = false
             chatToOpen = place
         } else {
+            preview = nil
             page = .inbox
         }
     }

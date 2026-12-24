@@ -27,6 +27,14 @@ final class Notifications: NSObject, UIApplicationDelegate, UNUserNotificationCe
         return true
     }
 
+    /// Holding the icon while the app isn't running arrives here; after that it goes to QuickActions.
+    func application(_: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem { Task { @MainActor in QuickActions.run(item) } }
+        let setup = UISceneConfiguration(name: nil, sessionRole: session.role)
+        setup.delegateClass = QuickActions.self
+        return setup
+    }
+
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         Task { @MainActor in await Ari.shared.register(pushToken: token) }
     }

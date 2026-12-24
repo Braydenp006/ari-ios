@@ -13,6 +13,28 @@ struct CallWidget: Widget {
     }
 }
 
+/// How many approvals wait, on the Lock Screen. Never what they're about.
+struct WaitingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "com.braydenp.ari.waiting", provider: News()) { now in
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: now.waiting == nil ? "wifi.slash" : now.waiting == 0 ? "checkmark.shield" : "exclamationmark.shield.fill")
+                    if let count = now.waiting, count > 0 { Text("\(count)").font(.headline) }
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(now.waiting.map { "Ari: \($0) to approve" } ?? "Can't reach Ari")
+            .widgetURL(URL(string: "ari://inbox"))
+            .containerBackground(.clear, for: .widget)
+        }
+        .configurationDisplayName("Approvals")
+        .description("How many of Ari's questions wait for your yes.")
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
 /// Runs in the widget, without opening the app.
 struct CallMe: AppIntent {
     static let title: LocalizedStringResource = "Have Ari call"
@@ -34,39 +56,40 @@ struct Now: TimelineEntry {
     let date: Date
     var lines: [String]
     var said: String?   // how pressing the button went
+    var waiting: Int?   // approvals; nil when Ari can't be reached
 }
 
 struct News: TimelineProvider {
-    func placeholder(in _: Context) -> Now { Now(date: .now, lines: ["Nothing going on"]) }
+    func placeholder(in _: Context) -> Now { Now(date: .now, lines: ["Nothing going on"], waiting: 0) }
 
     func getSnapshot(in context: Context, completion: @escaping (Now) -> Void) {
         if context.isPreview { return completion(placeholder(in: context)) }
-        Task { completion(Now(date: .now, lines: await self.lines())) }
+        Task { let (lines, waiting) = await self.news(); completion(Now(date: .now, lines: lines, waiting: waiting)) }
     }
 
     func getTimeline(in _: Context, completion: @escaping (Timeline<Now>) -> Void) {
         Task {
-            let lines = await self.lines()
-            var entries = [Now(date: .now, lines: lines)]
+            let (lines, waiting) = await self.news()
+            var entries = [Now(date: .now, lines: lines, waiting: waiting)]
             if let at = UserDefaults.standard.object(forKey: "at") as? Date, Date().timeIntervalSince(at) < 30 {
-                entries = [Now(date: .now, lines: lines, said: UserDefaults.standard.string(forKey: "said")), Now(date: at.addingTimeInterval(30), lines: lines)]
+                entries = [Now(date: .now, lines: lines, said: UserDefaults.standard.string(forKey: "said"), waiting: waiting), Now(date: at.addingTimeInterval(30), lines: lines, waiting: waiting)]
             }
             completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(15 * 60))))   // the app and new messages also refresh it
         }
     }
 
     /// The most important first.
-    private func lines() async -> [String] {
-        guard let home = HomeStore.load() else { return ["Open Ari and pair first"] }
+    private func news() async -> ([String], Int?) {
+        guard let home = HomeStore.load() else { return (["Open Ari and pair first"], nil) }
         async let approvals: [Approval]? = fetch(home.openApprovals)
         async let agents: [Working]? = fetch(home.agents)
         async let notices: [Notice]? = fetch(home.recentNotices)
         let (asks, busy, news) = await (approvals, agents, notices)
-        guard asks != nil || busy != nil || news != nil else { return ["Can't reach Ari"] }
+        guard asks != nil || busy != nil || news != nil else { return (["Can't reach Ari"], nil) }
         var lines = (asks ?? []).map { "Needs your OK: \($0.title)" }
         lines += (busy ?? []).map { "\($0.name): \($0.doing)" }
         lines += (news ?? []).map(\.title)
-        return lines.isEmpty ? ["Nothing going on"] : lines
+        return (lines.isEmpty ? ["Nothing going on"] : lines, asks?.count)
     }
 
     private func fetch<T: Decodable>(_ request: URLRequest) async -> T? {

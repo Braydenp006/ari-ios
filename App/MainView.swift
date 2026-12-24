@@ -9,7 +9,6 @@ struct MainView: View {
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
-    @State private var scanning = false
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
@@ -29,7 +28,7 @@ struct MainView: View {
     }
 
     /// A preview is drawn over the chats, not in a sheet, so the others make room for it and come back afterwards.
-    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (scanning ? .scan : talk.showing ? .talk : nil)) }
+    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (ari.scanning ? .scan : talk.showing ? .talk : nil)) }
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
@@ -59,7 +58,7 @@ struct MainView: View {
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
-            case .scan: ScanView { pages in scanning = false; Task { await send(pages) } }.ignoresSafeArea()
+            case .scan: ScanView { pages in ari.scanning = false; Task { await send(pages) } }.ignoresSafeArea()
             case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
             case .page(.inbox): InboxView(ari: ari)
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
@@ -108,7 +107,7 @@ struct MainView: View {
         if ari.draft != nil {
             ari.draft = nil
         } else if ari.preview == nil {   // with a preview, the app closed it to make room
-            if ari.page != nil { ari.page = nil } else if scanning { scanning = false } else { talk.showing = false }
+            if ari.page != nil { ari.page = nil } else if ari.scanning { ari.scanning = false } else { talk.showing = false }
         }
         sheet = wanted
     }
@@ -126,7 +125,7 @@ struct MainView: View {
             icon(ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill", ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve", .inbox)
             icon("display", "Desktop", .desktop)
             icon("gauge.with.dots.needle.33percent", "Dashboard", .dashboard)
-            Button { scanning = true } label: { barIcon("doc.viewfinder") }
+            Button { ari.scanning = true } label: { barIcon("doc.viewfinder") }
                 .accessibilityLabel("Scan a document")
                 .disabled(!VNDocumentCameraViewController.isSupported)
             Spacer(minLength: 8)

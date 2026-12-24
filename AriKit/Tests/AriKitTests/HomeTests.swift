@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Testing
 
 #if canImport(FoundationNetworking)
@@ -78,6 +81,12 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(String(decoding: list[0].signedText, as: UTF8.self) == "ari-approve\nq1\nMerge é?\nInto\nmain")
     #expect(try body(home.answer(list[0], signature: nil)) == ["id": "q1", "answer": "no"])
     #expect(try body(home.answer(list[0], signature: Data([1, 2]))) == ["id": "q1", "answer": "yes", "signature": "AQI="])
+}
+
+@Test func sendsFromShortcuts() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)")), sent = home.send("I'm home")
+    #expect(sent.url?.path == "/send" && sent.httpMethod == "POST" && sent.value(forHTTPHeaderField: "Authorization") == "Bearer \(key)")
+    #expect(try body(sent) == ["text": "I'm home"])
 }
 
 @Test func remindsAndWakes() throws {
