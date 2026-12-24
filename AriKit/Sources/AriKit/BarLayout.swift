@@ -1,5 +1,5 @@
 /// What can be on the app's top bar, besides Talk.
-public enum BarItem: String, CaseIterable, Sendable { case inbox, desktop, dashboard, scan, mark }
+public enum BarItem: String, CaseIterable, Sendable { case inbox, desktop, dashboard, scan, mark, translate, study }
 
 /// Which of them are on the bar, and which are in its … menu. Kept as "inbox desktop|scan".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
@@ -9,7 +9,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public var pinned: [BarItem]
     public var rest: [BarItem]
 
-    public init() { self.init(rawValue: "inbox desktop dashboard|scan mark") }
+    public init() { self.init(rawValue: "inbox desktop dashboard|scan mark translate study") }
 
     /// Anything unknown or double is left out, and what's missing, such as a button from a newer version, goes in the menu.
     public init(rawValue: String) {

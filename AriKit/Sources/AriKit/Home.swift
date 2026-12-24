@@ -132,6 +132,12 @@ public struct Home: Codable, Equatable, Sendable {
         request("preview/\(preview.id)/answer", ["version": version, "sha256": sha256, "answer": approved ? "approved" : "discarded"])
     }
 
+    /// The flash cards and quizzes, a page in Open WebUI (skills/role-tutor in the server's repo).
+    public var study: URL { chats.appendingPathComponent("artifacts/1d7cdeb3-30ff-4b25-bd82-dcbf505f4ffc") }
+
+    /// The Unlock button on a locked chat (webui/loader.js). There's no such page; it only tells the app to check your face.
+    public func isUnlock(_ url: URL) -> Bool { url.scheme == "http" && url.host == host && url.port == 3000 && url.path == "/ari/unlock" }
+
     /// The preview and version a page shows, if it's one of Ari's.
     public func preview(in url: URL?) -> (id: PreviewID, version: Int?)? {
         guard let url, url.scheme == "http", url.host == host, url.port == port, url.pathComponents.count == 3, let id = PreviewID("preview/" + url.lastPathComponent),

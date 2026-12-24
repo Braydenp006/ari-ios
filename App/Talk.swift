@@ -32,6 +32,7 @@ final class Talk: NSObject, ObservableObject {
     private(set) var big = false
     @Published private(set) var hears = false     // recording already, while still connecting
     @Published private(set) var photo = ""        // what happened to the last photo
+    @Published private(set) var filming: LocalVideoTrack?   // the camera is on, and Ari sees it
     private var looking: String?                  // the preview on screen, for "make it darker"
     private var lastPreview = ""
     private var room: Room?
@@ -235,6 +236,27 @@ final class Talk: NSObject, ObservableObject {
         }
     }
 
+    /// While it's on, Ari gets one picture with everything you say. A few frames a second are enough, also on a slow connection.
+    func film(_ on: Bool) async {
+        guard let room, state == .live, on != (filming != nil) else { return }
+        photo = ""
+        do {
+            guard await !on || AVCaptureDevice.requestAccess(for: .video) else {
+                photo = "Ari can't use the camera. Turn it on in Settings, under Apps, Ari."
+                return
+            }
+            let made = try await room.localParticipant.setCamera(enabled: on, captureOptions: CameraCaptureOptions(position: .back, dimensions: .h720_169, fps: 15),
+                                                                 publishOptions: VideoPublishOptions(encoding: VideoEncoding(maxBitrate: 500_000, maxFps: 5), simulcast: false))
+            guard self.room === room else { return }
+            filming = on ? made?.track as? LocalVideoTrack : nil
+        } catch {
+            filming = nil
+            photo = on ? "The camera didn't start." : "The camera didn't stop. End the call to be sure."
+        }
+    }
+
+    func turnCamera() async { _ = try? await (filming?.capturer as? CameraCapturer)?.switchCameraPosition() }
+
     private func show(_ id: String, mine: Bool, _ text: String) {
         if let index = lines.firstIndex(where: { $0.id == id }) {
             lines[index].text = text
@@ -262,6 +284,7 @@ final class Talk: NSObject, ObservableObject {
             return
         }
         room = nil
+        filming = nil
         connecting?.cancel()
         connecting = nil
         state = problem.map(State.failed) ?? .idle

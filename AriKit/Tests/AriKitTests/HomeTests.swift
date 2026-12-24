@@ -187,13 +187,19 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark] && BarLayout(rawValue: bar.rawValue) == bar)
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
     bar.pin(.mark)
     bar.pin(.scan)   // full
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard, .mark] && bar.rest == [.scan])
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard, .mark] && bar.rest == [.scan, .translate, .study])
     bar.unpin(.inbox)
-    #expect(bar.rawValue == "desktop dashboard mark|inbox scan")
+    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study")
     #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
     let odd = BarLayout(rawValue: "scan scan gone inbox desktop dashboard mark|scan")   // never loses one, never shows one twice
-    #expect(odd.pinned == [.scan, .inbox, .desktop, .dashboard] && odd.rest == [.mark])
+    #expect(odd.pinned == [.scan, .inbox, .desktop, .dashboard] && odd.rest == [.mark, .translate, .study])
+}
+
+@Test func onlyTheChatsPageUnlocks() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.243:8112&key=\(key)"))
+    #expect(home.isUnlock(URL(string: "http://192.168.2.243:3000/ari/unlock")!))
+    for bad in ["http://192.168.2.243:8112/ari/unlock", "https://evil.example/ari/unlock", "http://192.168.2.243:3000/c/ari/unlock"] { #expect(!home.isUnlock(URL(string: bad)!), "\(bad)") }
 }

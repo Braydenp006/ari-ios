@@ -43,7 +43,7 @@ struct AriApp: App {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard, arrange }
+    enum Page: String { case inbox, desktop, dashboard, arrange, translate }
 
     static let shared = Ari()
 

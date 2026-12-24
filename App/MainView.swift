@@ -42,6 +42,7 @@ struct MainView: View {
                     .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
             }
             ChatsView(chats: chats)
+                .overlay { if chats.covered || chats.unlocked && phase != .active { Color.black } }   // also the picture iOS keeps for switching apps
                 .overlay {
                     if chats.failed {
                         VStack(spacing: 16) {
@@ -65,6 +66,7 @@ struct MainView: View {
             case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
             case .page(.inbox): InboxView(ari: ari)
             case .page(.arrange): ArrangeBar { ari.page = nil }
+            case .page(.translate): if #available(iOS 18.0, *) { TranslateView { ari.page = nil } }
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
             }
@@ -94,6 +96,7 @@ struct MainView: View {
             }
         }
         .onChange(of: phase) { _, now in
+            if now == .background { chats.lock() }
             if now == .inactive { Task { await Agents.shared.refresh(leaving: true) } }   // the last moment iOS allows it
         }
         .task(id: phase) {
@@ -169,10 +172,13 @@ struct MainView: View {
     private func works(_ item: BarItem) -> Bool {
         switch item {
         case .scan: VNDocumentCameraViewController.isSupported
-        case .mark: !chats.failed
+        case .mark, .study: !chats.failed
+        case .translate: !talk.isOn && Self.translates   // a call has the microphone
         default: true
         }
     }
+
+    private static var translates: Bool { if #available(iOS 18.0, *) { return true } else { return false } }
 
     private func open(_ item: BarItem) {
         switch item {
@@ -181,6 +187,8 @@ struct MainView: View {
         case .dashboard: ari.page = .dashboard
         case .scan: ari.scanning = true
         case .mark: marking = Marking.of(chats.web)
+        case .translate: ari.page = .translate
+        case .study: chats.study()
         }
     }
 

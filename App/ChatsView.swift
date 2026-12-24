@@ -1,4 +1,5 @@
 import AriKit
+import LocalAuthentication
 import SwiftUI
 import WebKit
 
@@ -8,13 +9,15 @@ final class Chats: NSObject, ObservableObject {
     let home: Home
     let web = {
         let setup = WKWebViewConfiguration()
-        setup.applicationNameForUserAgent = "Mobile/15E148 AriSaves"   // webui/loader.js shows download buttons when it sees this
+        setup.applicationNameForUserAgent = "Mobile/15E148 AriSaves AriLocks"   // webui/loader.js shows download buttons and Unlock when it sees these
         setup.allowsInlineMediaPlayback = true
         setup.mediaTypesRequiringUserActionForPlayback = []   // Read aloud fetches the sound first, so iOS no longer sees the tap
         return WKWebView(frame: .zero, configuration: setup)
     }()
     @Published private(set) var open: String?   // the chat on screen
     @Published private(set) var failed = false
+    @Published private(set) var unlocked = false   // the Locked folder is open, until you leave the app
+    @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     private var watching: NSKeyValueObservation?
     private let saver = Saver()
 
@@ -46,6 +49,26 @@ final class Chats: NSObject, ObservableObject {
         if done as? Bool != true { Ari.shared.problem = "The picture didn't get into the message box. Open a chat and try again." }
     }
 
+    /// The page only hides locked chats; checking that it's you happens here.
+    func unlock() async {
+        guard (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Opens your locked chats")) == true else { return }
+        unlocked = await tell("open")
+    }
+
+    func lock() {
+        guard unlocked else { return }
+        covered = true   // until the page has loaded again
+        Task {
+            if await tell("close") { unlocked = false } else { web.load(URLRequest(url: home.chats)) }
+        }
+    }
+
+    private func tell(_ what: String) async -> Bool {
+        (try? await web.callAsyncJavaScript("return window.ariLock.\(what)()", contentWorld: .page)) as? Bool == true
+    }
+
+    func study() { web.load(URLRequest(url: home.study)) }
+
     func retry() {
         failed = false
         web.load(URLRequest(url: web.url ?? home.chats))
@@ -57,6 +80,10 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         if let frame = action.targetFrame, !frame.isMainFrame { return .allow }
+        if home.isUnlock(url) {
+            Task { await unlock() }
+            return .cancel
+        }
         if action.shouldPerformDownload { return home.mayDownload(url) ? .download : .cancel }
         if let preview = home.preview(in: url) {
             let place = Home.place(in: url)
@@ -86,6 +113,8 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
     func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
+
+    func webView(_: WKWebView, didFinish _: WKNavigation!) { covered = false }
 
     func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
         if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = true }

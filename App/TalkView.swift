@@ -1,3 +1,4 @@
+import struct LiveKit.SwiftUIVideoView
 import SwiftUI
 import UIKit
 
@@ -14,7 +15,18 @@ struct TalkView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Wave(talk: talk).frame(height: 90).padding(.top, 28)
+            if let film = talk.filming {
+                SwiftUIVideoView(film, layoutMode: .fit)
+                    .frame(height: 300)
+                    .overlay(alignment: .bottomTrailing) {
+                        Button { Task { await talk.turnCamera() } } label: { Image(systemName: "arrow.triangle.2.circlepath.camera") }
+                            .buttonStyle(.ledger(slim: true)).padding(8).accessibilityLabel("Use the other camera")
+                    }
+                    .padding(.top, 28)
+                    .accessibilityLabel("What Ari sees")
+            } else {
+                Wave(talk: talk).frame(height: 90).padding(.top, 28)
+            }
             Text(status).font(.headline).foregroundStyle(Color.dim).multilineTextAlignment(.center)
             ScrollViewReader { scroll in
                 ScrollView {
@@ -48,10 +60,17 @@ struct TalkView: View {
                     if let loud = talk.loud {
                         Button(loud ? "Earpiece" : "Speaker") { talk.toggleSpeaker() }.buttonStyle(.ledger(wide: true))
                     }
-                    Button("Camera") { camera = true }
+                    if talk.filming != nil {
+                        Button("Camera off") { Task { await talk.film(false) } }.buttonStyle(.ledger(.main, wide: true))
+                    } else {
+                        Menu("Camera") {
+                            Button { size = .large; Task { await talk.film(true) } } label: { Label("Live camera", systemImage: "video") }
+                            Button { camera = true } label: { Label("Take a photo", systemImage: "camera") }
+                        }
+                        .menuStyle(.button)
                         .buttonStyle(.ledger(wide: true))
                         .disabled(talk.state != .live || !UIImagePickerController.isSourceTypeAvailable(.camera))
-                        .accessibilityLabel("Show Ari a photo")
+                    }
                     Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, wide: true))
                 } else {
                     Button("Try again") { Task { await talk.start(in: talk.chat) } }.buttonStyle(.ledger(.main, wide: true))
@@ -63,6 +82,8 @@ struct TalkView: View {
             TypeBar(prompt: "Type instead", enabled: talk.state == .live) { await talk.type($0) }
         }
         .background(.black)
+        .onDisappear { Task { await talk.film(false) } }   // never on without seeing it
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in Task { await talk.film(false) } }
         .fullScreenCover(isPresented: $camera) {
             Camera { image in
                 camera = false

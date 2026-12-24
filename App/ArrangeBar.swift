@@ -9,6 +9,8 @@ extension BarItem {
         case .dashboard: "Dashboard"
         case .scan: "Scan a document"
         case .mark: "Circle something on screen"
+        case .translate: "Translate a conversation"
+        case .study: "Study cards"
         }
     }
 
@@ -19,6 +21,8 @@ extension BarItem {
         case .dashboard: "gauge.with.dots.needle.33percent"
         case .scan: "doc.viewfinder"
         case .mark: "pencil.tip.crop.circle"
+        case .translate: "translate"
+        case .study: "rectangle.on.rectangle.angled"
         }
     }
 }

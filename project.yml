@@ -55,9 +55,10 @@ targets:
         NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
-        NSMicrophoneUsageDescription: Ari listens to you while you talk.
+        NSMicrophoneUsageDescription: Ari listens to you while you talk, and to both of you when translating.
         NSContactsUsageDescription: Finds the number when you ask Ari to text someone. Your contacts stay on this phone.
-        NSCameraUsageDescription: Used when you take a photo or scan a document for a chat.
+        NSCameraUsageDescription: Used when you take a photo, scan a document, or show Ari something live while talking.
+        NSSpeechRecognitionUsageDescription: Turns what's said into text when you translate a conversation.
         NSRemindersFullAccessUsageDescription: Adds a reminder when you ask Ari for one. iOS has no smaller permission; Ari never reads your reminders.
         NSAlarmKitUsageDescription: Sets an alarm when you ask Ari for one.
         NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
