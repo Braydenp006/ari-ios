@@ -43,7 +43,7 @@ struct AriApp: App {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard }
+    enum Page: String { case inbox, desktop, dashboard, arrange }
 
     static let shared = Ari()
 
@@ -59,6 +59,7 @@ final class Ari: ObservableObject {
         let id: PreviewID
         let version: Int?
         let place: CGRect?   // on the whole screen
+        var picture: UIImage?   // what you tapped, shown until the preview is here
     }
     @Published var draft: Draft?         // a text for you to send
     @Published var chatToOpen: String?   // from a notification

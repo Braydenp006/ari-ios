@@ -10,6 +10,7 @@ struct MainView: View {
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
     @State private var marking: Marking?
+    @AppStorage("bar") private var layout = BarLayout()
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
@@ -63,6 +64,7 @@ struct MainView: View {
             case .scan: ScanView { pages in ari.scanning = false; Task { await send(pages) } }.ignoresSafeArea()
             case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
             case .page(.inbox): InboxView(ari: ari)
+            case .page(.arrange): ArrangeBar { ari.page = nil }
             case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
             case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
             }
@@ -124,15 +126,19 @@ struct MainView: View {
 
     private var bar: some View {
         HStack(spacing: 0) {
-            icon(ari.approvals.isEmpty ? "tray" : "exclamationmark.shield.fill", ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve", .inbox)
-            icon("display", "Desktop", .desktop)
-            icon("gauge.with.dots.needle.33percent", "Dashboard", .dashboard)
-            Button { ari.scanning = true } label: { barIcon("doc.viewfinder") }
-                .accessibilityLabel("Scan a document")
-                .disabled(!VNDocumentCameraViewController.isSupported)
-            Button { marking = Marking.of(chats.web) } label: { barIcon("pencil.tip.crop.circle") }
-                .accessibilityLabel("Circle something on screen")
-                .disabled(chats.failed)
+            ForEach(onBar, id: \.self) { item in
+                Button { open(item) } label: { barIcon(image(item)) }.accessibilityLabel(name(item)).disabled(!works(item))
+            }
+            Menu {
+                ForEach(inMenu, id: \.self) { item in
+                    Button { open(item) } label: { Label(name(item), systemImage: image(item)) }.disabled(!works(item))
+                }
+                Divider()
+                Button { ari.page = .arrange } label: { Label("Arrange the top bar", systemImage: "slider.horizontal.3") }
+            } label: {
+                barIcon(hidesApproval ? "exclamationmark.shield.fill" : "ellipsis")
+            }
+            .accessibilityLabel(hidesApproval ? "More, \(ari.approvals.count) to approve" : "More")
             Spacer(minLength: 8)
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }
@@ -152,8 +158,30 @@ struct MainView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
-    private func icon(_ image: String, _ name: String, _ page: Ari.Page) -> some View {
-        Button { ari.page = page } label: { barIcon(image) }.accessibilityLabel(name)
+    /// While talking there's an End button too, so one less fits.
+    private var onBar: ArraySlice<BarItem> { layout.pinned.prefix(talk.isOn ? BarLayout.most - 1 : BarLayout.most) }
+    private var inMenu: [BarItem] { layout.pinned.dropFirst(onBar.count) + layout.rest }
+    private var hidesApproval: Bool { !ari.approvals.isEmpty && !onBar.contains(.inbox) }   // a request always shows on the bar
+
+    private func image(_ item: BarItem) -> String { item == .inbox && !ari.approvals.isEmpty ? "exclamationmark.shield.fill" : item.image }
+    private func name(_ item: BarItem) -> String { item == .inbox && !ari.approvals.isEmpty ? "Inbox, \(ari.approvals.count) to approve" : item.name }
+
+    private func works(_ item: BarItem) -> Bool {
+        switch item {
+        case .scan: VNDocumentCameraViewController.isSupported
+        case .mark: !chats.failed
+        default: true
+        }
+    }
+
+    private func open(_ item: BarItem) {
+        switch item {
+        case .inbox: ari.page = .inbox
+        case .desktop: ari.page = .desktop
+        case .dashboard: ari.page = .dashboard
+        case .scan: ari.scanning = true
+        case .mark: marking = Marking.of(chats.web)
+        }
     }
 
     private func barIcon(_ image: String) -> some View { Image(systemName: image).font(.body).frame(width: 44, height: 32).contentShape(Rectangle().inset(by: -6)) }

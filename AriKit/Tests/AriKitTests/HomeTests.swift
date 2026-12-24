@@ -184,3 +184,16 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(Home.chat(inLink: URL(string: "ari://chat/\(chat)")!) == chat)
     for bad in ["ari://pair?host=1", "ari://chat/x", "https://chat/\(chat)"] { #expect(Home.chat(inLink: URL(string: bad)!) == nil, "\(bad)") }
 }
+
+@Test func arrangesTheBar() {
+    var bar = BarLayout()
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark] && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.pin(.mark)
+    bar.pin(.scan)   // full
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard, .mark] && bar.rest == [.scan])
+    bar.unpin(.inbox)
+    #expect(bar.rawValue == "desktop dashboard mark|inbox scan")
+    #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
+    let odd = BarLayout(rawValue: "scan scan gone inbox desktop dashboard mark|scan")   // never loses one, never shows one twice
+    #expect(odd.pinned == [.scan, .inbox, .desktop, .dashboard] && odd.rest == [.mark])
+}

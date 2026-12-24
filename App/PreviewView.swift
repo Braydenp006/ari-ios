@@ -13,6 +13,7 @@ struct PreviewView: View {
     @State private var marking: Marking?
     @State private var about: Made?
     @State private var version = 0   // the one on screen, from 1
+    @State private var ready = false        // the page is on screen
     @State private var fetching = false     // the file to share
     @State private var problem: String?
     @State private var changing = false      // a new version is on its way
@@ -45,10 +46,13 @@ struct PreviewView: View {
         .accessibilityAddTraits(.isModal)
         .onAppear { withAnimation(.spring(duration: 0.35)) { open = true } }
         .onDisappear { if tapped != nil { ari.tapped = nil } }
-        .task(id: id) { await load(tapped?.version) }
+        .task(id: id) {
+            version = tapped?.version ?? 0   // the page needn't wait for the title and the other versions
+            await load(tapped?.version)
+        }
         .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
-        .onChange(of: version) { Task { await Talk.shared.look(at: id, version: version) } }
+        .onChange(of: version) { ready = false; Task { await Talk.shared.look(at: id, version: version) } }
     }
 
     private var card: some View {
@@ -82,11 +86,12 @@ struct PreviewView: View {
             .padding(.vertical, 8)
             .disabled(shown == nil)
             if version > 0 {
-                PreviewPage(home: home, id: id, version: version, spins: shown?.isPart == true, holder: page).id(version)
+                PreviewPage(home: home, id: id, version: version, holder: page, ready: $ready).id(version)
+                    .overlay { if !ready { waiting.background(.black) } }
             } else if let problem {
                 ContentUnavailableView(problem, systemImage: "photo")
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                waiting
             }
             if changing { Label("Making the next version, about a minute…", systemImage: "hourglass").font(.footnote).foregroundStyle(Color.dim).padding(.vertical, 6) }
             if case .failed(let why) = talk.state { Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.vertical, 6) }
@@ -95,6 +100,15 @@ struct PreviewView: View {
             } else {
                 TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(talking)) { await change($0) }
             }
+        }
+    }
+
+    /// The picture you tapped, until the page is here.
+    @ViewBuilder private var waiting: some View {
+        if let picture = tapped?.picture, version == 0 || version == tapped?.version {
+            Image(uiImage: picture).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("Loading")
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -189,19 +203,18 @@ struct PreviewView: View {
 @MainActor
 private final class PageHolder { weak var web: WKWebView? }
 
-/// One version and nothing else: there's no link to follow.
+/// One version and nothing else: there's no link to follow, and the server's own rules let only a 3D part's page run scripts, and only its own.
 private struct PreviewPage: UIViewRepresentable {
     let home: Home
     let id: PreviewID
     let version: Int
-    let spins: Bool   // a 3D part needs the server's viewer script; the page can't run any other
     let holder: PageHolder
+    @Binding var ready: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(home.page(of: id, version: version)) }
+    func makeCoordinator() -> Coordinator { Coordinator(home.page(of: id, version: version), $ready) }
 
     func makeUIView(context: Context) -> WKWebView {
         let setup = WKWebViewConfiguration()
-        setup.defaultWebpagePreferences.allowsContentJavaScript = spins
         setup.allowsInlineMediaPlayback = true
         let web = Ari.pageView(setup)
         holder.web = web
@@ -210,7 +223,7 @@ private struct PreviewPage: UIViewRepresentable {
         web.backgroundColor = .black
         let page = context.coordinator.page
         Task {
-            if await Ari.shared.signIn(web) { web.load(URLRequest(url: page)) } else { Ari.shared.problem = CallProblem.unreachable.text }
+            if await Ari.shared.signInFast(web) { web.load(URLRequest(url: page)) } else { Ari.shared.problem = CallProblem.unreachable.text }
         }
         return web
     }
@@ -220,7 +233,13 @@ private struct PreviewPage: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
         let page: URL
-        init(_ page: URL) { self.page = page }
+        private let ready: Binding<Bool>
+        init(_ page: URL, _ ready: Binding<Bool>) {
+            self.page = page
+            self.ready = ready
+        }
+
+        func webView(_: WKWebView, didCommit _: WKNavigation!) { ready.wrappedValue = true }
 
         func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { action.request.url == page ? .allow : .cancel }
     }

@@ -12,16 +12,19 @@ struct ServerPageView: View {
     @ObservedObject private var talk = Talk.shared
     @State private var failed = false
     @State private var attempt = 0
+    @State private var full = false   // the desktop page asked for the whole screen (desktop/web/desktop.js)
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if talks { talking }
-                Spacer()
-                Button("Close") { ari.page = nil }.buttonStyle(.ledger(slim: true))
+            if !full {
+                HStack(spacing: 8) {
+                    if talks { talking }
+                    Spacer()
+                    Button("Close") { ari.page = nil }.buttonStyle(.ledger(slim: true))
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 6)
             if talks, case .failed(let why) = talk.state {
                 Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
             }
@@ -44,10 +47,16 @@ struct ServerPageView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ServerPage(url: url, failed: $failed).id(attempt).accessibilityLabel(title)
+                ServerPage(url: url, failed: $failed, full: $full).id(attempt).accessibilityLabel(title)
+                    .ignoresSafeArea(.container, edges: full ? .all : [])   // the page keeps clear of the notch itself
             }
         }
         .background(.black)
+        .statusBarHidden(full)
+        .persistentSystemOverlays(full ? .hidden : .automatic)
+        .onChange(of: full) { _, full in Self.turn(sideways: full) }
+        .onChange(of: failed) { _, failed in if failed { full = false } }   // the way out was on the page
+        .onDisappear { if full { Self.turn(sideways: false) } }
         .interactiveDismissDisabled()   // dragging moves the mouse on the desktop
         .onChange(of: talk.chat) { _, chat in   // a new conversation got its chat: show that one under the desktop
             guard talks, talk.isOn, let chat, let home = ari.home else { return }
@@ -63,6 +72,12 @@ struct ServerPageView: View {
 }
 
 private extension ServerPageView {
+    /// The desktop is wide, so it's much bigger that way. Afterwards the phone turns as usual again.
+    static func turn(sideways: Bool) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: sideways ? .landscape : .portrait))
+    }
+
     @ViewBuilder var talking: some View {
         if talk.isOn {
             Button(talk.state == .connecting ? "Connecting…" : talk.muted ? "Unmute" : "Mute") { Task { await talk.toggleMute() } }
@@ -93,9 +108,20 @@ extension Ari {
         return WKWebView(frame: .zero, configuration: setup)
     }
 
+    private static var signedIn = Date.distantPast   // the server forgets a sign-in after 12 hours, or when it restarts
+
+    /// Right away when it's already signed in. Asking the server first can take a second on a slow connection.
+    /// It still asks, afterwards: if the server had forgotten, the page tries itself again until the new sign-in is there.
+    func signInFast(_ web: WKWebView) async -> Bool {
+        guard Date().timeIntervalSince(Self.signedIn) < 11 * 3600 else { return await signIn(web) }
+        Task { _ = await signIn(web) }
+        return true
+    }
+
     func signIn(_ web: WKWebView) async -> Bool {
         guard let home, let session: Session = await fetch(home.session), let cookie = home.cookie(session) else { return false }
         await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+        Self.signedIn = Date()
         return true
     }
 }
@@ -103,6 +129,7 @@ extension Ari {
 private struct ServerPage: UIViewRepresentable {
     let url: URL
     @Binding var failed: Bool
+    @Binding var full: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -112,6 +139,10 @@ private struct ServerPage: UIViewRepresentable {
         web.isOpaque = false
         web.backgroundColor = .black
         web.scrollView.bounces = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        context.coordinator.watching = web.observe(\.url) { [weak coordinator = context.coordinator] web, _ in
+            Task { @MainActor in coordinator?.page.full = web.url?.fragment == "full" }
+        }
         Task {
             if await Ari.shared.signIn(web) { web.load(URLRequest(url: url)) } else { failed = true }
         }
@@ -128,6 +159,7 @@ private struct ServerPage: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
         let page: ServerPage
+        var watching: NSKeyValueObservation?
         init(_ page: ServerPage) { self.page = page }
 
         func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {

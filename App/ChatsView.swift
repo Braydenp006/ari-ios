@@ -24,6 +24,7 @@ final class Chats: NSObject, ObservableObject {
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
+        web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
         web.isOpaque = false
         web.backgroundColor = .black
         watching = web.observe(\.url, options: [.initial, .new]) { [weak self] web, _ in
@@ -58,7 +59,12 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
         if let frame = action.targetFrame, !frame.isMainFrame { return .allow }
         if action.shouldPerformDownload { return home.mayDownload(url) ? .download : .cancel }
         if let preview = home.preview(in: url) {
-            Ari.shared.tapped = Ari.Tapped(id: preview.id, version: preview.version, place: Home.place(in: url).map { web.convert($0, to: nil) })
+            let place = Home.place(in: url)
+            let copy = WKSnapshotConfiguration()
+            copy.rect = place ?? .null
+            copy.afterScreenUpdates = false
+            let picture = place == nil ? nil : try? await web.takeSnapshot(configuration: copy)
+            Ari.shared.tapped = Ari.Tapped(id: preview.id, version: preview.version, place: place.map { web.convert($0, to: nil) }, picture: picture)
             Ari.shared.preview = preview.id
             return .cancel
         }
