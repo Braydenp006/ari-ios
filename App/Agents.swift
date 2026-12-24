@@ -58,7 +58,8 @@ final class Agents {
         }
     }
 
+    /// Gone from the Lock Screen right away. What needs you comes as a notification.
     private func finish(_ shown: Shown, _ word: String) async {
-        await shown.end(ActivityContent(state: .init(doing: word), staleDate: nil), dismissalPolicy: .after(Date().addingTimeInterval(600)))
+        await shown.end(ActivityContent(state: .init(doing: word), staleDate: nil), dismissalPolicy: .immediate)
     }
 }

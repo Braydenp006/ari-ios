@@ -2,7 +2,7 @@ import AriKit
 import SwiftUI
 import WebKit
 
-/// Open WebUI. The page gets no access to the app itself: no scripts are added, and the phone's key never goes near it.
+/// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app only calls one function of the page, to attach a picture.
 @MainActor
 final class Chats: NSObject, ObservableObject {
     let home: Home
@@ -37,6 +37,12 @@ final class Chats: NSObject, ObservableObject {
 
     func show(_ chat: String) {
         web.load(URLRequest(url: home.chat(chat), cachePolicy: .reloadRevalidatingCacheData))
+    }
+
+    /// Into the message box of the chat on screen, by webui/loader.js. You send it yourself.
+    func attach(_ picture: Data, _ words: String) async {
+        let done = try? await web.callAsyncJavaScript("return await window.ariAttach(picture, words)", arguments: ["picture": picture.base64EncodedString(), "words": words], contentWorld: .page)
+        if done as? Bool != true { Ari.shared.problem = "The picture didn't get into the message box. Open a chat and try again." }
     }
 
     func retry() {
@@ -84,7 +90,7 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
 
 /// A download from the chats. When it's here, iOS asks where it should go: Files, Photos or another app.
 @MainActor
-private final class Saver: NSObject, WKDownloadDelegate {
+final class Saver: NSObject, WKDownloadDelegate {
     private var files: [ObjectIdentifier: URL] = [:]
 
     func download(_ download: WKDownload, decideDestinationUsing _: URLResponse, suggestedFilename name: String) async -> URL? {
@@ -97,6 +103,11 @@ private final class Saver: NSObject, WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let file = files.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        Self.offer(file)
+    }
+
+    /// The share sheet, which can also save it.
+    static func offer(_ file: URL) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         guard var top = scene?.keyWindow?.rootViewController else { return }
         while let next = top.presentedViewController { top = next }

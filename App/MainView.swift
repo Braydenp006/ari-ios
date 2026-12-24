@@ -9,6 +9,7 @@ struct MainView: View {
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
+    @State private var marking: Marking?
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
     private enum Sheet: Identifiable, Equatable {
@@ -54,7 +55,8 @@ struct MainView: View {
         .background(.black)
         .ignoresSafeArea(.keyboard)
         .accessibilityHidden(ari.preview != nil)
-        .overlay { if let id = ari.preview { PreviewView(home: chats.home, id: id, chat: chats.open).id(id) } }
+        .overlay { if let id = ari.preview { PreviewView(home: chats.home, id: id, chat: chats.open) { await chats.attach($0, $1) }.id(id) } }
+        .fullScreenCover(item: $marking) { marking in MarkView(marking: marking) { picture in Task { await chats.attach(picture, marking.about) } } }
         .sheet(item: $sheet, onDismiss: closed) { which in
             switch which {
             case .talk: TalkView(talk: talk)
@@ -128,6 +130,9 @@ struct MainView: View {
             Button { ari.scanning = true } label: { barIcon("doc.viewfinder") }
                 .accessibilityLabel("Scan a document")
                 .disabled(!VNDocumentCameraViewController.isSupported)
+            Button { marking = Marking.of(chats.web) } label: { barIcon("pencil.tip.crop.circle") }
+                .accessibilityLabel("Circle something on screen")
+                .disabled(chats.failed)
             Spacer(minLength: 8)
             Button {
                 if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }

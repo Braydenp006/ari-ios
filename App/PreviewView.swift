@@ -8,9 +8,12 @@ struct PreviewView: View {
     let home: Home
     let id: PreviewID
     let chat: String?   // the one behind it
+    let attach: (Data, String) async -> Void   // a picture and words, into that chat's message box
+    @State private var page = PageHolder()
+    @State private var marking: Marking?
     @State private var about: Made?
     @State private var version = 0   // the one on screen, from 1
-    @State private var saved: URL?
+    @State private var fetching = false     // the file to share
     @State private var problem: String?
     @State private var changing = false      // a new version is on its way
     @State private var open = false
@@ -45,15 +48,28 @@ struct PreviewView: View {
         .task(id: id) { await load(tapped?.version) }
         .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
-        .onChange(of: version) { Task { await fetchFile() } }
+        .onChange(of: version) { Task { await Talk.shared.look(at: id, version: version) } }
     }
 
     private var card: some View {
         VStack(spacing: 0) {
             TopBar(title: about?.title ?? "Preview") {
-                if let saved { ShareLink(item: saved) { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) } }
+                Button { Task { await share() } } label: {
+                    if fetching { ProgressView() } else { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) }
+                }
+                .disabled(shown == nil || fetching)
             } right: {
-                Button("Done") { close() }
+                HStack(spacing: 8) {
+                    Button { marking = Marking.of(page.web, about: "Preview \(id.id), version \(version): ") } label: { Label("Circle something", systemImage: "pencil.tip.crop.circle").labelStyle(.iconOnly) }
+                        .disabled(shown == nil || shown?.isRecording == true)
+                    Button("Done") { close() }
+                }
+            }
+            .fullScreenCover(item: $marking) { marking in
+                MarkView(marking: marking) { picture in
+                    close()
+                    Task { await attach(picture, marking.about) }
+                }
             }
             HStack(spacing: 8) {
                 versions
@@ -66,7 +82,7 @@ struct PreviewView: View {
             .padding(.vertical, 8)
             .disabled(shown == nil)
             if version > 0 {
-                PreviewPage(home: home, id: id, version: version, spins: shown?.isPart == true).id(version)
+                PreviewPage(home: home, id: id, version: version, spins: shown?.isPart == true, holder: page).id(version)
             } else if let problem {
                 ContentUnavailableView(problem, systemImage: "photo")
             } else {
@@ -117,7 +133,7 @@ struct PreviewView: View {
         about = new
         version = wanted.flatMap { (1 ... new.versions.count).contains($0) ? $0 : nil } ?? new.versions.count   // or else the newest
         changing = new.isBeingMade
-        await fetchFile()
+        await Talk.shared.look(at: id, version: version)
     }
 
     /// Straight to the image model, based on the version on screen.
@@ -141,15 +157,19 @@ struct PreviewView: View {
         }
     }
 
-    /// For the share button, which can also save it to Photos.
-    private func fetchFile() async {
-        saved = nil
+    /// The share sheet can also save it to Photos. Fetched only now: a 3D part's STL is big, and would slow down showing the part.
+    private func share() async {
+        guard let shown else { return }
         let asked = version
-        await Talk.shared.look(at: id, version: asked)
-        guard let shown, let (data, answer) = try? await URLSession.shared.data(for: home.file(shown, of: id)), (answer as? HTTPURLResponse)?.statusCode == 200 else { return }
+        fetching = true
+        defer { fetching = false }
+        guard let (data, answer) = try? await URLSession.shared.data(for: home.file(shown, of: id)), (answer as? HTTPURLResponse)?.statusCode == 200 else {
+            ari.problem = "That file didn't load. Try again."
+            return
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(id.id)-\(shown.export)")
         guard (try? data.write(to: file)) != nil, asked == version else { return }
-        saved = file
+        Saver.offer(file)
     }
 
     private func answer(_ approved: Bool) {
@@ -165,12 +185,17 @@ struct PreviewView: View {
     }
 }
 
+/// The page on screen, to copy what it shows.
+@MainActor
+private final class PageHolder { weak var web: WKWebView? }
+
 /// One version and nothing else: there's no link to follow.
 private struct PreviewPage: UIViewRepresentable {
     let home: Home
     let id: PreviewID
     let version: Int
     let spins: Bool   // a 3D part needs the server's viewer script; the page can't run any other
+    let holder: PageHolder
 
     func makeCoordinator() -> Coordinator { Coordinator(home.page(of: id, version: version)) }
 
@@ -179,6 +204,7 @@ private struct PreviewPage: UIViewRepresentable {
         setup.defaultWebpagePreferences.allowsContentJavaScript = spins
         setup.allowsInlineMediaPlayback = true
         let web = Ari.pageView(setup)
+        holder.web = web
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .black
