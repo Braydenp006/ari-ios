@@ -24,6 +24,7 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var fills = UserDefaults.standard.bool(forKey: "ownChats")        // it reaches to the bottom of the screen, and the app's bar floats in front
     let list = ListEdge()
     private var foot = 0.0
+    private var pages = 0   // how many it has loaded
     private var direct = UserDefaults.standard.bool(forKey: "ownChats")   // it was the last one here, so go there without loading Open WebUI first
     private var sizing: NSObjectProtocol?
     private var watching: NSKeyValueObservation?
@@ -36,7 +37,7 @@ final class Chats: NSObject, ObservableObject {
         web.navigationDelegate = self
         web.configuration.userContentController.add(Ear { [weak self] in if let open = $0 as? Bool { self?.sidebar = open } }, name: "ariSidebar")   // webui/loader.js
         web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // chat/web/ui.js
-        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 22", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
+        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 23", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
         web.uiDelegate = self
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
         web.isOpaque = false
@@ -81,6 +82,7 @@ final class Chats: NSObject, ObservableObject {
 
     /// Back to the chats from another page here, such as Studio or the study cards.
     func returnToChats() {
+        if own { web.evaluateJavaScript("window.ariClose?.()") }   // Scheduled, Notes or the Library
         if !home.isChats(web.url) || web.url?.path.hasPrefix("/artifacts") == true { web.load(URLRequest(url: start)) }
     }
 
@@ -132,7 +134,14 @@ final class Chats: NSObject, ObservableObject {
     /// How much of the page the app's bar covers, above the safe area.
     func bar(_ height: Double) {
         foot = height
-        if own { web.evaluateJavaScript("document.documentElement.style.setProperty('--bar', '\(Int(height))px')") }
+        edge()
+    }
+
+    /// One number, with the iPhone's own edge in it. The page can't always tell how big that is, and then its message box sat behind the bar or far above it.
+    func edge() {
+        guard own else { return }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        web.evaluateJavaScript("window.ariFoot?.(\(Int((foot + (window?.safeAreaInsets.bottom ?? 34)).rounded())))")
     }
 
     /// How many requests need a yes, for the Inbox icon in the list.
@@ -200,15 +209,21 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
-    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { (failed, sidebar, own) = (false, false, false) }
+    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
+    func webView(_: WKWebView, didCommit _: WKNavigation!) { (sidebar, own, pages) = (false, false, pages + 1) }   // not when it starts: a download starts too, and leaves the page where it is
 
     func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
         covered = false
-        if !own { fills = false }
         KeptPage.warm(home)
-        if home.isChats(web.url), !own, ["", "/"].contains(web.url?.path ?? "") || open != nil {   // Open WebUI stayed: it's the main one here
-            direct = false
-            UserDefaults.standard.set(false, forKey: "ownChats")
+        let page = pages
+        Task {
+            try? await Task.sleep(for: .seconds(2))   // Ari's own screen says so itself, sometimes only after this
+            guard page == pages, !own else { return }
+            fills = false
+            if home.isChats(web.url), ["", "/"].contains(web.url?.path ?? "") || open != nil {   // Open WebUI stayed: it's the main one here
+                direct = false
+                UserDefaults.standard.set(false, forKey: "ownChats")
+            }
         }
     }
 

@@ -59,6 +59,9 @@ struct MainView: View {
             }
         }
         .onChange(of: foot, initial: true) { _, now in chats.bar(now) }
+        .onChange(of: phase) { chats.edge() }
+        .onChange(of: section) { chats.edge() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in Task { try? await Task.sleep(for: .milliseconds(400)); chats.edge() } }
         .background(Color.ground)
         .ignoresSafeArea(.keyboard, edges: section == nil ? .bottom : [])   // the chat page makes room by itself
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
