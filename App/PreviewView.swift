@@ -44,7 +44,7 @@ struct PreviewView: View {
             .frame(width: all.width, height: all.height)
         }
         .accessibilityAddTraits(.isModal)
-        .onAppear { withAnimation(.spring(duration: 0.35)) { open = true } }
+        .onAppear { withAnimation(.spring(duration: 0.35).speed(Pace.now)) { open = true } }
         .onDisappear { if tapped != nil { ari.tapped = nil } }
         .task(id: id) {
             version = tapped?.version ?? 0   // the page needn't wait for the title and the other versions
@@ -52,7 +52,7 @@ struct PreviewView: View {
         }
         .task(id: changing) { await wait() }
         .onReceive(NotificationCenter.default.publisher(for: .previewChanged)) { _ in Task { await load() } }
-        .onChange(of: version) { ready = false; Task { await Talk.shared.look(at: id, version: version) } }
+        .onChange(of: version) { (ready, marking) = (false, nil); Task { await Talk.shared.look(at: id, version: version) } }
     }
 
     private var card: some View {
@@ -64,15 +64,9 @@ struct PreviewView: View {
                 .disabled(shown == nil || fetching)
             } right: {
                 HStack(spacing: 8) {
-                    Button { marking = Marking.of(page.web, about: "Preview \(id.id), version \(version): ") } label: { Label("Circle something", systemImage: "pencil.tip.crop.circle").labelStyle(.iconOnly) }
+                    Button { marking = marking != nil ? nil : Marking.of(page.web, about: "Preview \(id.id), version \(version): ") } label: { Label("Circle something", systemImage: "pencil.tip.crop.circle").labelStyle(.iconOnly) }
                         .disabled(shown == nil || shown?.isRecording == true)
                     Button("Done") { close() }
-                }
-            }
-            .fullScreenCover(item: $marking) { marking in
-                MarkView(marking: marking) { picture in
-                    close()
-                    Task { await attach(picture, marking.about) }
                 }
             }
             HStack(spacing: 8) {
@@ -88,6 +82,14 @@ struct PreviewView: View {
             if version > 0 {
                 PreviewPage(home: home, id: id, version: version, holder: page, ready: $ready).id(version)
                     .overlay { if !ready { waiting.background(Color.ground) } }
+                    .overlay {
+                        if let marking {
+                            MarkView(marking: marking) { picture in
+                                close()
+                                Task { await attach(picture, marking.about) }
+                            } close: { self.marking = nil }.id(marking.id)
+                        }
+                    }
             } else if let problem {
                 ContentUnavailableView(problem, systemImage: "photo")
             } else {
@@ -136,7 +138,7 @@ struct PreviewView: View {
 
     /// Back into the picture it came from.
     private func close() {
-        withAnimation(.spring(duration: 0.3)) { open = false } completion: { if ari.preview == id { ari.preview = nil } }
+        withAnimation(.spring(duration: 0.3).speed(Pace.now)) { open = false } completion: { if ari.preview == id { ari.preview = nil } }
     }
 
     private func load(_ wanted: Int? = nil) async {

@@ -101,29 +101,34 @@ struct News: TimelineProvider {
 private struct CallView: View {
     let now: Now
     @Environment(\.widgetFamily) private var family
-    private let gold = Color(red: 0.812, green: 0.722, blue: 0.486)   // the rest of the look is in App/Look.swift
-    private let ink = Color(red: 0.953, green: 0.937, blue: 0.902)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Ari").font(.system(.headline, design: .serif)).foregroundStyle(gold)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("Ari").font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(Color.ink)
+                Spacer(minLength: 0)
+                if let waiting = now.waiting, waiting > 0 {
+                    Text("\(waiting)").font(.caption.weight(.semibold)).foregroundStyle(Color.onGold).padding(.horizontal, 7).padding(.vertical, 2).background(Color.gold, in: RoundedRectangle(cornerRadius: 7, style: .circular))
+                        .accessibilityLabel("\(waiting) to approve")
+                }
+            }
             if let said = now.said {
-                Text(said).font(.footnote).foregroundStyle(ink)
+                Text(said).font(.footnote).foregroundStyle(Color.gold)
             } else {
                 ForEach(Array(now.lines.prefix(family == .systemSmall ? 1 : 2).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line).font(.footnote).foregroundStyle(ink).lineLimit(family == .systemSmall ? 2 : 1).privacySensitive()
+                    Text(verbatim: line).font(.footnote).foregroundStyle(Color.dim).lineLimit(family == .systemSmall ? 2 : 1).privacySensitive()
                 }
             }
             Spacer(minLength: 0)
             Button(intent: CallMe()) {
-                Label("Call me", systemImage: "phone.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                    .background(gold, in: RoundedRectangle(cornerRadius: 10, style: .circular))
+                Label("Call me", systemImage: "phone.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.onGold).frame(maxWidth: .infinity, minHeight: 40)
+                    .key(.gold, edge: .goldEdge)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.black)
+            .padding(.bottom, 3)
             .accessibilityLabel("Have Ari call you")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(Color(red: 0.051, green: 0.082, blue: 0.071), for: .widget)
+        .containerBackground(Color.side, for: .widget)
     }
 }

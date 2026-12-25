@@ -4,41 +4,23 @@ import SwiftUI
 extension BarItem {
     var name: String {
         switch self {
-        case .inbox: "Inbox"
+        case .studio: "Studio"
         case .desktop: "Desktop"
-        case .dashboard: "Dashboard"
-        case .scan: "Scan a document"
         case .mark: "Circle something on screen"
         case .translate: "Translate a conversation"
         case .study: "Study cards"
         case .settings: "Settings"
-        case .size: "Text size"
-        }
-    }
-
-    /// Under its icon on the bar.
-    var short: String {
-        switch self {
-        case .scan: "Scan"
-        case .mark: "Circle"
-        case .translate: "Translate"
-        case .study: "Study"
-        case .size: "Text"
-        default: name
         }
     }
 
     var image: String {
         switch self {
-        case .inbox: "tray"
+        case .studio: "cube"
         case .desktop: "display"
-        case .dashboard: "gauge.with.dots.needle.33percent"
-        case .scan: "doc.viewfinder"
         case .mark: "pencil.tip.crop.circle"
         case .translate: "translate"
         case .study: "rectangle.on.rectangle.angled"
         case .settings: "gearshape"
-        case .size: "textformat.size"
         }
     }
 }
@@ -46,7 +28,7 @@ extension BarItem {
 /// Which buttons are on the bar beside Chat, in what order, and which are under More.
 struct ArrangeBar: View {
     let close: () -> Void
-    @AppStorage("bar") private var layout = BarLayout()
+    @AppStorage("bar2") private var layout = BarLayout()
 
     private var full: Bool { layout.pinned.count >= BarLayout.most }
 

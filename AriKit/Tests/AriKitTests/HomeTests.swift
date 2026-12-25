@@ -187,15 +187,15 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study, .settings, .size] && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.pin(.scan)   // full
+    #expect(bar.pinned == [.studio, .desktop, .settings] && bar.rest == [.mark, .translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.pin(.mark)   // full
     #expect(bar == BarLayout())
-    bar.unpin(.inbox)
+    bar.unpin(.studio)
     bar.pin(.mark)
-    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study settings size")
+    #expect(bar.rawValue == "desktop settings mark|studio translate study")
     #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
-    let odd = BarLayout(rawValue: "scan scan gone inbox desktop dashboard mark|scan")   // never loses one, never shows one twice
-    #expect(odd.pinned == [.scan, .inbox, .desktop] && odd.rest == [.dashboard, .mark, .translate, .study, .settings, .size])   // the bar held four before
+    let odd = BarLayout(rawValue: "mark mark inbox study desktop settings|mark")   // never loses one, never shows one twice
+    #expect(odd.pinned == [.mark, .study, .desktop] && odd.rest == [.settings, .studio, .translate])
 }
 
 @Test func ownChatScreen() throws {
@@ -210,4 +210,10 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let home = try #require(Home(link: "ari://pair?host=192.168.2.243:8112&key=\(key)"))
     #expect(home.isUnlock(URL(string: "http://192.168.2.243:3000/ari/unlock")!))
     for bad in ["http://192.168.2.243:8112/ari/unlock", "https://evil.example/ari/unlock", "http://192.168.2.243:3000/c/ari/unlock"] { #expect(!home.isUnlock(URL(string: bad)!), "\(bad)") }
+}
+
+@Test func drawsCommits() throws {
+    let got = try JSONDecoder().decode(Commits.self, from: Data(#"{"days": [{"date": "2026-12-24", "count": 1}, {"date": "2026-12-25", "count": 16}], "today": 16, "week": 17, "year": 753, "streak": 2}"#.utf8))
+    #expect(got.weeks(2) == [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 4]] && got.today == 16)
+    #expect(Commits(days: (0 ..< 30).map { Commits.Day(date: "", count: $0) }, today: 0, week: 0, streak: 0).weeks(2).flatMap { $0 }.count == 14)
 }

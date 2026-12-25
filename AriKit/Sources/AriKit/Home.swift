@@ -84,6 +84,9 @@ public struct Home: Codable, Equatable, Sendable {
 
     public var openApprovals: URLRequest { request("approvals") }
 
+    /// For the GitHub widget.
+    public var commits: URLRequest { request("dashboard/github") }
+
     /// The signature comes from the Face ID key and covers `Approval.signedText`. Saying no needs none.
     public func answer(_ approval: Approval, signature: Data?) -> URLRequest {
         var body = ["id": approval.id, "answer": signature == nil ? "no" : "yes"]
@@ -121,6 +124,8 @@ public struct Home: Codable, Equatable, Sendable {
     public var desktopChat: URLRequest { request("desktop/chat") }
     public func attachToDesktop(_ chat: String?) -> URLRequest { request("desktop/chat", ["id": chat as Any? ?? NSNull()]) }
     public var dashboard: URL { URL(string: "http://\(host):\(port)/dashboard/")! }
+    /// The projects (studio/ in the server's repo).
+    public var studio: URL { URL(string: "http://\(host):\(port)/dashboard/studio/")! }
     /// Thinking levels, roles and the rest (settings/ in the server's repo).
     public var settings: URL { URL(string: "http://\(host):\(port)/dashboard/settings/?from=app")! }
 

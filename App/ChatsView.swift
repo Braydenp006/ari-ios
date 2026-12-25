@@ -1,6 +1,7 @@
 import AriKit
 import LocalAuthentication
 import SwiftUI
+import VisionKit
 import WebKit
 
 /// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app calls a few functions of the page, and the page tells it a few things: whether its list is open, the text size, and that you tapped Talk or a section.
@@ -20,6 +21,9 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
     @Published private(set) var own = false        // Ari's own chat screen, which has a Talk button. Open WebUI doesn't
+    @Published private(set) var fills = UserDefaults.standard.bool(forKey: "ownChats")        // it reaches to the bottom of the screen, and the app's bar floats in front
+    let list = ListEdge()
+    private var foot = 0.0
     private var direct = UserDefaults.standard.bool(forKey: "ownChats")   // it was the last one here, so go there without loading Open WebUI first
     private var sizing: NSObjectProtocol?
     private var watching: NSKeyValueObservation?
@@ -28,9 +32,11 @@ final class Chats: NSObject, ObservableObject {
     init(home: Home) {
         self.home = home
         super.init()
+        web.scrollView.contentInsetAdjustmentBehavior = .never   // the page keeps clear of the bar and the edges itself
         web.navigationDelegate = self
         web.configuration.userContentController.add(Ear { [weak self] in if let open = $0 as? Bool { self?.sidebar = open } }, name: "ariSidebar")   // webui/loader.js
         web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // chat/web/ui.js
+        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 22", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
         web.uiDelegate = self
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
         web.isOpaque = false
@@ -52,9 +58,9 @@ final class Chats: NSObject, ObservableObject {
     }
 
     /// Into the message box of the chat on screen, by webui/loader.js. You send it yourself.
-    func attach(_ picture: Data, _ words: String) async {
-        let done = try? await web.callAsyncJavaScript("return await window.ariAttach(picture, words)", arguments: ["picture": picture.base64EncodedString(), "words": words], contentWorld: .page)
-        if done as? Bool != true { Ari.shared.problem = "The picture didn't get into the message box. Open a chat and try again." }
+    func attach(_ file: Data, _ words: String, name: String = "marked.jpg", type: String = "image/jpeg") async {
+        let done = try? await web.callAsyncJavaScript("return await window.ariAttach(file, words, name, type)", arguments: ["file": file.base64EncodedString(), "words": words, "name": name, "type": type], contentWorld: .page)
+        if done as? Bool != true { Ari.shared.problem = "It didn't get into the message box. Open a chat and try again." }
     }
 
     /// The page only hides locked chats; checking that it's you happens here.
@@ -88,30 +94,54 @@ final class Chats: NSObject, ObservableObject {
     private func hear(_ said: Any) {
         guard home.isChats(web.url), let said = said as? [String: Any] else { return }
         if let main = said["main"] as? Bool {   // it's on screen, and whether it's your main one
-            (own, direct) = (true, main)
+            (own, direct, fills) = (true, main, true)
+            list.move(to: 0, shade: 0, over: 0)
+            bar(foot)
             UserDefaults.standard.set(main, forKey: "ownChats")
-            sized = 0
+            (sized, paced) = (0, 0)
             resize()
             talking(Talk.shared.isOn)
+            waiting(Ari.shared.approvals.count)
         }
+        if let edge = (said["list"] as? NSNumber)?.doubleValue, let shade = (said["shade"] as? NSNumber)?.doubleValue, let ms = (said["ms"] as? NSNumber)?.doubleValue { list.move(to: edge, shade: shade, over: ms / 1000) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         switch said["open"] as? String {
         case "talk": Talk.shared.open(in: open)
         case "dashboard": Ari.shared.page = .dashboard
         case "settings": Ari.shared.page = .settings
+        case "studio": Ari.shared.page = .studio
+        case "inbox": Ari.shared.page = .inbox
+        case "scan": if VNDocumentCameraViewController.isSupported { Ari.shared.scanning = true } else { Ari.shared.problem = "This phone can't scan documents." }
         default: break
         }
     }
 
-    private var sized = 0.0
-    /// Ari's own screen does its own sizes. Studio and the rest are zoomed, like a browser would.
+    private var sized = 0.0, paced = 0.0
+    /// Ari's own screen does its own sizes.
     private func resize() {
+        if own, paced != Pace.now {
+            paced = Pace.now
+            web.evaluateJavaScript("window.ariPace = \(paced)")
+        }
         let now = TextSize.now
-        let zoom = home.isChats(web.url) ? 1 : now / 100
-        if web.pageZoom != zoom { web.pageZoom = zoom }
         guard own, sized != now else { return }
         sized = now
         web.evaluateJavaScript("window.ariSize?.(\(Int(now)))")
+    }
+
+    /// How much of the page the app's bar covers, above the safe area.
+    func bar(_ height: Double) {
+        foot = height
+        if own { web.evaluateJavaScript("document.documentElement.style.setProperty('--bar', '\(Int(height))px')") }
+    }
+
+    /// How many requests need a yes, for the Inbox icon in the list.
+    func waiting(_ count: Int) { if own { web.evaluateJavaScript("window.ariWaiting?.(\(count))") } }
+
+    /// "icons" or "main-screen", which Settings has a button for.
+    func window(_ name: String) {
+        guard name.allSatisfy({ $0.isLetter || $0 == "-" }) else { return }
+        if own { web.evaluateJavaScript("window.ariShow?.('\(name)')") } else { web.load(URLRequest(url: URL(string: home.ownChats.absoluteString + "#" + name)!)) }
     }
 
     func talking(_ on: Bool) { if own { web.evaluateJavaScript("window.ariTalking?.(\(on))") } }
@@ -148,6 +178,11 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
             Ari.shared.preview = preview.id
             return .cancel
         }
+        if let page = Ari.Page.at(url, home) {   // it has its own place in the app
+            KeptPage.of(page, home).go(to: url.fragment)
+            Ari.shared.page = page
+            return .cancel
+        }
         if url.host == home.host, url.port == home.port, url.lastPathComponent == "download", home.mayDownload(url) { return .download }
         if url.host == home.host, url.scheme == "http", action.targetFrame != nil { return .allow }
         if action.navigationType == .linkActivated, ["http", "https", "mailto", "tel"].contains(url.scheme) {
@@ -169,6 +204,8 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
         covered = false
+        if !own { fills = false }
+        KeptPage.warm(home)
         if home.isChats(web.url), !own, ["", "/"].contains(web.url?.path ?? "") || open != nil {   // Open WebUI stayed: it's the main one here
             direct = false
             UserDefaults.standard.set(false, forKey: "ownChats")
@@ -182,8 +219,34 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }   // iOS drops the page when memory is short
 }
 
+/// Where the page's chat list is while it slides over the app's bar. Apart from the rest, because it changes with every movement of your finger.
+@MainActor
+final class ListEdge: ObservableObject {
+    @Published private(set) var edge = 0.0
+    @Published private(set) var shade = 0.0
+
+    func move(to edge: Double, shade: Double, over seconds: Double) {
+        withAnimation(seconds > 0 ? .timingCurve(0.22, 1, 0.36, 1, duration: min(seconds, 1.2)) : nil) { (self.edge, self.shade) = (max(0, edge), min(max(0, shade), 1)) }   // the curve in chat/web/chat.css
+    }
+}
+
+/// The app's bar, cut off where the list is, so it looks like the list lies on top of it.
+struct UnderList<Bar: View>: View {
+    @ObservedObject var list: ListEdge
+    let on: Bool
+    @ViewBuilder let bar: Bar
+
+    var body: some View {
+        bar
+            .overlay { Color.black.opacity(on ? list.shade : 0).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) }
+            .mask { Rectangle().padding(.leading, on ? list.edge : 0).ignoresSafeArea(edges: .bottom) }
+            .allowsHitTesting(!on || list.edge == 0)
+            .accessibilityHidden(on && list.edge > 0)
+    }
+}
+
 /// Only the page itself counts, not something shown inside it, such as an artifact.
-private final class Ear: NSObject, WKScriptMessageHandler {
+final class Ear: NSObject, WKScriptMessageHandler {
     private let hear: @MainActor (Any) -> Void
     init(_ hear: @escaping @MainActor (Any) -> Void) { self.hear = hear }
 

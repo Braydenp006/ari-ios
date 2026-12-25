@@ -1,50 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// Ledger in pine: green-black, pale gold, and keycaps with a hard edge under them. Styli has the warm, soft look; this one is meant to differ. The values are in docs/iphone-app.md in the ari repo, and the same as the web pages'.
-extension Color {
-    static let ground = Color(red: 0.051, green: 0.082, blue: 0.071)
-    static let side = Color(red: 0.078, green: 0.125, blue: 0.106)    // cards and the bar
-    static let raise = Color(red: 0.125, green: 0.188, blue: 0.161)   // buttons
-    static let well = Color(red: 0.027, green: 0.051, blue: 0.039)    // where you type
-    static let edge = Color(red: 0.016, green: 0.031, blue: 0.024)     // under a key or a card
-    static let goldEdge = Color(red: 0.490, green: 0.408, blue: 0.220)
-    static let gold = Color(red: 0.812, green: 0.722, blue: 0.486)
-    static let line = Color(red: 0.141, green: 0.212, blue: 0.180)
-    static let ink = Color(red: 0.933, green: 0.953, blue: 0.933)
-    static let dim = Color(red: 0.616, green: 0.702, blue: 0.659)
-    static let onGold = Color(red: 0.090, green: 0.075, blue: 0.039)
-    static let warning = Color(red: 1, green: 0.541, blue: 0.478)
-}
-
-extension RoundedRectangle {
-    static let control = RoundedRectangle(cornerRadius: 10, style: .circular)
-    static let card = RoundedRectangle(cornerRadius: 14, style: .circular)
-}
+// The colours, shapes and keycaps are in Both/Palette.swift, because the widgets use them too.
 
 extension Font {
     static let heading = Font.system(.headline, design: .serif)
 }
 
 extension Animation {
-    static let ari = Animation.spring(duration: 0.38, bounce: 0.06)
-}
-
-extension View {
-    /// A keycap: a face with light along its top, standing `height` above a hard edge. Pressed, it goes down onto the edge.
-    func key(_ face: Color, edge: Color = .edge, in shape: RoundedRectangle = .control, height: CGFloat = 3, down: Bool = false) -> some View {
-        background {
-            shape.fill(face)
-                .overlay { shape.strokeBorder(LinearGradient(colors: [.white.opacity(down ? 0.06 : 0.14), .clear], startPoint: .top, endPoint: .center)) }
-        }
-        .offset(y: down ? height : 0)
-        .background {
-            shape.inset(by: -1).fill(Color.edge).offset(y: height)
-            shape.fill(edge).offset(y: height)
-        }
-    }
-
-    func card() -> some View { padding(14).frame(maxWidth: .infinity, alignment: .leading).key(.side, in: .card, height: 2) }
+    static var ari: Animation { .spring(duration: 0.38, bounce: 0.06).speed(Pace.now) }
 }
 
 /// `main` is the one gold button. All of them go down when you press them.
@@ -146,34 +110,6 @@ extension View {
     func sizedText() -> some View { modifier(Sized()) }
 }
 
-struct TextSizeView: View {
-    let close: () -> Void
-    @AppStorage(TextSize.key) private var percent = 100.0
-
-    var body: some View {
-        VStack(spacing: 16) {
-            TopBar(title: "Text size") {
-                Button("Reset") { percent = 100 }.disabled(percent == 100)
-            } right: {
-                Button("Done", action: close)
-            }
-            HStack(spacing: 14) {
-                Text("A").font(.system(size: 13, design: .serif)).accessibilityHidden(true)
-                Slider(value: $percent, in: TextSize.range, step: 5) { Text("Text size") }
-                Text("A").font(.system(size: 24, design: .serif)).accessibilityHidden(true)
-            }
-            .padding(.horizontal, 20)
-            Text("\(Int(percent))%, for everything in the app").font(.subheadline).foregroundStyle(Color.dim)
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 8)
-        .background(Color.ground)
-        .presentationDetents([.height(200)])
-        .presentationDragIndicator(.visible)
-        .presentationBackgroundInteraction(.enabled)   // so you see it change behind this
-    }
-}
-
 /// A line to type on, with a Send button. Whatever can be said can be typed. It's kept when sending fails.
 struct TypeBar: View {
     let prompt: String
@@ -228,5 +164,15 @@ enum Look {
         UINavigationBar.appearance().standardAppearance = bar
         UINavigationBar.appearance().scrollEdgeAppearance = bar
         UINavigationBar.appearance().compactAppearance = bar
+    }
+}
+
+/// How fast things move: 1 is as made, 2 twice as fast. Settings has the slider, and the pages follow it too.
+enum Pace {
+    static let key = "pace", range = 0.5 ... 2.0
+    static var now: Double { let n = UserDefaults.standard.double(forKey: key); return range.contains(n) ? n : 1 }
+    /// Every page's own animations. The chat page listens for them itself (chat/web/ui.js).
+    static var script: String {
+        "window.ariPace = \(now); if (!window.ariPacing) { window.ariPacing = true; for (const e of ['animationstart', 'transitionrun']) document.addEventListener(e, () => { for (const a of document.getAnimations()) if (a.playbackRate !== window.ariPace) a.playbackRate = window.ariPace }, true) }"
     }
 }

@@ -2,56 +2,47 @@ import AriKit
 import SwiftUI
 import WebKit
 
-/// The desktop or the dashboard, which the server draws. It's signed in with the phone's key, apart from the chats.
+/// The desktop, dashboard, settings or Studio, which the server draws. It's signed in with the phone's key, apart from the chats.
 /// Taking control of the desktop needs Face ID, so a waiting request shows up right here.
 struct ServerPageView: View {
     let title: String
-    let url: URL
+    @ObservedObject var kept: KeptPage
     @ObservedObject var ari: Ari
     var talks = false   // the desktop: talk to the chat under it without leaving the screen
     @ObservedObject private var talk = Talk.shared
-    @AppStorage(TextSize.key) private var percent = 100.0
-    @State private var failed = false
-    @State private var attempt = 0
-    @Binding var full: Bool   // the desktop page asked for the whole screen (desktop/web/desktop.js)
+
+    private var full: Bool { talks && ari.full }   // the desktop page asked for the whole screen (desktop/web/desktop.js)
 
     var body: some View {
         VStack(spacing: 0) {
             if !full {
                 SectionBar(title: title, talks: !talks) { if talks { talking } }
+                if talks, case .failed(let why) = talk.state {
+                    Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
+                }
+                request
             }
-            if talks, case .failed(let why) = talk.state {
-                Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
-            }
-            if let approval = ari.approvals.first {
-                RequestView(ari: ari, approval: approval)
-                    .id(approval.id)
-                    .card()
-                    .overlay { RoundedRectangle.card.strokeBorder(Color.gold.opacity(0.6)) }
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-            }
-            if failed {
+            if kept.failed {
                 VStack(spacing: 16) {
                     Text(CallProblem.unreachable.text)
-                    Button("Try again") {
-                        failed = false
-                        attempt += 1
-                    }
-                    .buttonStyle(.ledger(.main))
+                    Button("Try again") { kept.load() }.buttonStyle(.ledger(.main))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ServerPage(url: url, percent: talks ? 100 : percent, failed: $failed, full: $full).id(attempt).accessibilityLabel(title)
-                    .ignoresSafeArea(.container, edges: full ? .all : [])   // the page keeps clear of the notch itself
+                KeptView(web: kept.web).accessibilityLabel(title)
+                    .ignoresSafeArea(.all, edges: full ? .all : [])   // also under the keyboard: the page keeps clear of it and the notch itself
+                    .overlay(alignment: .top) { if full { request.frame(maxWidth: 480).padding(.top, 8) } }
             }
         }
         .background(Color.ground)
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .onChange(of: full) { _, full in Self.turn(sideways: full) }
-        .onChange(of: failed) { _, failed in if failed { full = false } }   // the way out was on the page
-        .onDisappear { if full { Self.turn(sideways: false); full = false } }
+        .onAppear { kept.appear() }
+        .onDisappear {
+            if full { Self.turn(sideways: false) }
+            kept.leave()
+        }
         .onChange(of: talk.chat) { _, chat in   // a new conversation got its chat: show that one under the desktop
             guard talks, talk.isOn, let chat, let home = ari.home else { return }
             Task { _ = try? await ari.send(home.attachToDesktop(chat)) }
@@ -61,6 +52,17 @@ struct ServerPageView: View {
                 await ari.refresh()
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+
+    @ViewBuilder private var request: some View {
+        if let approval = ari.approvals.first {
+            RequestView(ari: ari, approval: approval)
+                .id(approval.id)
+                .card()
+                .overlay { RoundedRectangle.card.strokeBorder(Color.gold.opacity(0.6)) }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
         }
     }
 }
@@ -121,52 +123,191 @@ extension Ari {
     }
 }
 
-private struct ServerPage: UIViewRepresentable {
-    let url: URL
-    let percent: Double
-    @Binding var failed: Bool
-    @Binding var full: Bool
+/// Shows a page that's kept. It sits in a box of its own, so a view that's still sliding out can't take it along.
+private struct KeptView: UIViewRepresentable {
+    let web: WKWebView
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context _: Context) -> UIView {
+        let box = UIView()
+        web.frame = box.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.addSubview(web)
+        return box
+    }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let web = Ari.pageView()
-        web.navigationDelegate = context.coordinator
+    func updateUIView(_: UIView, context _: Context) {}
+}
+
+extension Ari.Page {
+    func url(_ home: Home) -> URL? {
+        switch self {
+        case .desktop: home.desktop
+        case .dashboard: home.dashboard
+        case .settings: home.settings
+        case .studio: home.studio
+        case .inbox, .arrange, .translate: nil
+        }
+    }
+
+    /// The page that has this address, if any.
+    static func at(_ url: URL, _ home: Home) -> Ari.Page? {
+        guard url.scheme == "http" else { return nil }
+        return [Ari.Page.desktop, .dashboard, .settings, .studio].first { page in
+            page.url(home).map { $0.host == url.host && $0.port == url.port && $0.path == url.path } == true
+        }
+    }
+}
+
+/// A page from the server that stays loaded when you leave it, so it's back at once. They're loaded ahead of time too, right after the chats.
+@MainActor
+final class KeptPage: NSObject, ObservableObject {
+    private static var all: [Ari.Page: KeptPage] = [:]
+    private static var warmed = false
+
+    static func of(_ page: Ari.Page, _ home: Home) -> KeptPage {
+        if let kept = all[page], kept.home.host == home.host, kept.home.port == home.port { return kept }
+        let new = KeptPage(page, home)
+        all[page] = new
+        return new
+    }
+
+    static func warm(_ home: Home) {
+        guard !warmed else { return }
+        warmed = true
+        Task {
+            for page in [Ari.Page.desktop, .dashboard, .studio, .settings] {
+                try? await Task.sleep(for: .milliseconds(500))   // the chats come first
+                _ = of(page, home)
+            }
+        }
+    }
+
+    /// The phone is short of memory: only the one on screen stays.
+    static func trim() { all = all.filter { $0.value.shown } }
+
+    let web: WKWebView
+    @Published private(set) var failed = false
+    private let page: Ari.Page
+    private let home: Home
+    private var place: String?   // the part of the page to go to, such as a project
+    private var views = 0   // coming straight back, the new view is there before the old one has gone
+    private var shown: Bool { views > 0 }
+    private var watching: NSKeyValueObservation?
+    private var sizing: NSObjectProtocol?
+    private var size = 0.0, pace = 0.0
+    private let saver = Saver()
+
+    private init(_ page: Ari.Page, _ home: Home) {
+        (self.page, self.home) = (page, home)
+        web = Ari.pageView()
+        super.init()
+        web.frame = CGRect(x: 0, y: 0, width: 390, height: 700)   // until it's on screen, so it's laid out by then
+        web.navigationDelegate = self
         web.isOpaque = false
         web.backgroundColor = UIColor(Color.ground)
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
-        context.coordinator.watching = web.observe(\.url) { [weak coordinator = context.coordinator] web, _ in
-            Task { @MainActor in coordinator?.page.full = web.url?.fragment == "full" }
+        web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // settings/web/settings.js
+        watching = web.observe(\.url) { [weak self] web, _ in
+            Task { @MainActor in self?.moved() }
         }
+        sizing = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resize() }
+        }
+        resize()
+        load()
+    }
+
+    func load() {
+        failed = false
         Task {
-            if await Ari.shared.signIn(web) { web.load(URLRequest(url: url)) } else { failed = true }
+            var parts = URLComponents(url: page.url(home)!, resolvingAgainstBaseURL: false)!
+            parts.fragment = place
+            if await Ari.shared.signInFast(web) { web.load(URLRequest(url: parts.url!)) } else { failed = true }
         }
-        return web
     }
 
-    func updateUIView(_ web: WKWebView, context _: Context) { web.pageZoom = percent / 100 }
-
-    static func dismantleUIView(_ web: WKWebView, coordinator _: Coordinator) {
-        web.stopLoading()
-        web.loadHTMLString("", baseURL: nil)   // closes the screen's connection, which also ends control
+    func go(to place: String?) {
+        guard let place, !place.isEmpty else { return }
+        self.place = place
+        load()
     }
 
-    @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        let page: ServerPage
-        var watching: NSKeyValueObservation?
-        init(_ page: ServerPage) { self.page = page }
+    func appear() {
+        views += 1
+        if failed { return load() }
+        Task { _ = await Ari.shared.signInFast(web) }   // the server may have forgotten it
+        web.evaluateJavaScript("window.ariBack?.()")
+    }
 
-        func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            guard let to = action.request.url else { return .cancel }
-            return to.host == page.url.host && to.port == page.url.port && to.path.hasPrefix(page.url.path) || to.absoluteString == "about:blank" ? .allow : .cancel
+    /// The desktop stops watching and gives back control.
+    func leave() {
+        views -= 1
+        guard !shown else { return }
+        if page == .desktop { Ari.shared.full = false }
+        web.evaluateJavaScript("window.ariGone?.()")
+    }
+
+    private func moved() {
+        if page == .desktop { Ari.shared.full = shown && web.url?.fragment == "full" }
+    }
+
+    /// The pages make their own text bigger or smaller. The app's zoom would leave them narrower than the screen.
+    private func resize() {
+        let now = TextSize.now
+        guard size != now || pace != Pace.now else { return }
+        (size, pace) = (now, Pace.now)
+        let script = "window.ariBuild = 22; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(page == .desktop ? 1 : now / 100)); \(Pace.script)"
+        web.configuration.userContentController.removeAllUserScripts()
+        web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web.evaluateJavaScript(script)
+    }
+
+    private func hear(_ said: Any) {
+        guard let said = said as? [String: Any] else { return }
+        if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
+        if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
+        if let window = said["open"] as? String, ["icons", "main-screen"].contains(window) { Ari.shared.window = window }
+    }
+}
+
+extension KeptPage: WKNavigationDelegate {
+    /// It stays on its own page. Links to a chat, a preview or another page open where those belong, and the rest in Safari.
+    func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let to = action.request.url else { return .cancel }
+        if to.absoluteString == "about:blank" { return .allow }
+        if action.shouldPerformDownload { return home.mayDownload(to) ? .download : .cancel }
+        if let preview = home.preview(in: to) {
+            Ari.shared.tapped = Ari.Tapped(id: preview.id, version: preview.version, place: nil)
+            Ari.shared.preview = preview.id
+            return .cancel
         }
-
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
-            if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { page.failed = true }
+        if home.isChats(to) {
+            if let chat = home.chatID(in: to) { Ari.shared.open(chat) } else { Ari.shared.page = nil }
+            return .cancel
         }
+        if let other = Ari.Page.at(to, home) {
+            if other == page { return .allow }
+            KeptPage.of(other, home).go(to: to.fragment)
+            Ari.shared.page = other
+            return .cancel
+        }
+        if to.host != home.host, action.navigationType == .linkActivated, ["http", "https"].contains(to.scheme) { await UIApplication.shared.open(to) }
+        return .cancel
+    }
 
-        func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }
+    func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
+
+    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+        place = nil
+        if !shown { web.evaluateJavaScript("window.ariGone?.()") }
+    }
+
+    func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
+        if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = true }
+    }
+
+    func webViewWebContentProcessDidTerminate(_: WKWebView) {
+        if shown { load() } else { Self.all[page] = nil }   // iOS needed the memory
     }
 }

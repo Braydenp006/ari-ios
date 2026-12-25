@@ -7,6 +7,7 @@ import WidgetKit
 struct AriWidgets: WidgetBundle {
     var body: some Widget {
         CallWidget()
+        CommitsWidget()
         WaitingWidget()
         AgentOnLockScreen()
         TalkOnLockScreen()
@@ -25,37 +26,32 @@ struct TalkControl: ControlWidget {
     }
 }
 
-private let gold = Color(red: 0.812, green: 0.722, blue: 0.486)   // the rest of the look is in App/Look.swift
-private let line = Color(red: 0.141, green: 0.212, blue: 0.180)
-private let ink = Color(red: 0.953, green: 0.937, blue: 0.902)
-private let dim = Color(red: 0.616, green: 0.702, blue: 0.659)
-
 /// Mute and End while you talk to Ari with the phone locked. A call that Ari made has Apple's own buttons.
 struct TalkOnLockScreen: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TalkAttributes.self) { context in
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Talking with Ari").font(.system(.headline, design: .serif)).foregroundStyle(gold)
+                    Text("Talking with Ari").font(.system(.headline, design: .serif)).foregroundStyle(Color.gold)
                     status(context)
                 }
                 Spacer(minLength: 0)
                 buttons(context)
             }
             .padding()
-            .activityBackgroundTint(Color(red: 0.051, green: 0.082, blue: 0.071))
-            .activitySystemActionForegroundColor(gold)
+            .activityBackgroundTint(.ground)
+            .activitySystemActionForegroundColor(.gold)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text("Ari").foregroundStyle(gold) }
+                DynamicIslandExpandedRegion(.leading) { Text("Ari").foregroundStyle(Color.gold) }
                 DynamicIslandExpandedRegion(.trailing) { status(context) }
                 DynamicIslandExpandedRegion(.bottom) { buttons(context) }
             } compactLeading: {
-                Image(systemName: "waveform").foregroundStyle(gold)
+                Image(systemName: "waveform").foregroundStyle(Color.gold)
             } compactTrailing: {
-                Image(systemName: context.state.muted ? "mic.slash" : "mic").foregroundStyle(gold)
+                Image(systemName: context.state.muted ? "mic.slash" : "mic").foregroundStyle(Color.gold)
             } minimal: {
-                Image(systemName: context.state.muted ? "mic.slash" : "waveform").foregroundStyle(gold)
+                Image(systemName: context.state.muted ? "mic.slash" : "waveform").foregroundStyle(Color.gold)
             }
         }
     }
@@ -63,19 +59,19 @@ struct TalkOnLockScreen: Widget {
     private typealias Context = ActivityViewContext<TalkAttributes>
 
     private func status(_ context: Context) -> some View {
-        Text(context.isStale ? "Open Ari to check" : context.state.muted ? "Muted" : context.state.doing).font(.footnote).foregroundStyle(dim)
+        Text(context.isStale ? "Open Ari to check" : context.state.muted ? "Muted" : context.state.doing).font(.footnote).foregroundStyle(Color.dim)
     }
 
     private func buttons(_ context: Context) -> some View {
         HStack(spacing: 8) {
-            Button(intent: MuteTalk()) { label(context.state.muted ? "Unmute" : "Mute") }.foregroundStyle(ink)
-            Button(intent: EndTalk()) { label("End") }.foregroundStyle(Color(red: 1, green: 0.541, blue: 0.478))
+            Button(intent: MuteTalk()) { label(context.state.muted ? "Unmute" : "Mute") }.foregroundStyle(Color.ink)
+            Button(intent: EndTalk()) { label("End") }.foregroundStyle(Color.warning)
         }
         .buttonStyle(.plain)
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).padding(.horizontal, 12).frame(minHeight: 44).overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
+        Text(text).padding(.horizontal, 12).frame(minHeight: 40).key(.raise)
     }
 }
 
@@ -84,28 +80,28 @@ struct AgentOnLockScreen: Widget {
         ActivityConfiguration(for: AgentAttributes.self) { context in
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(context.attributes.name).font(.system(.headline, design: .serif)).foregroundStyle(gold)
-                    Text(context.attributes.what).font(.subheadline).foregroundStyle(ink).lineLimit(2).privacySensitive()
+                    Text(context.attributes.name).font(.system(.headline, design: .serif)).foregroundStyle(Color.gold)
+                    Text(context.attributes.what).font(.subheadline).foregroundStyle(Color.ink).lineLimit(2).privacySensitive()
                     status(context)
                 }
                 Spacer(minLength: 0)
                 if !over(context) { stop(context) }
             }
             .padding()
-            .activityBackgroundTint(Color(red: 0.051, green: 0.082, blue: 0.071))
-            .activitySystemActionForegroundColor(gold)
+            .activityBackgroundTint(.ground)
+            .activitySystemActionForegroundColor(.gold)
             .widgetURL(link(context))
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text(context.attributes.name).foregroundStyle(gold) }
+                DynamicIslandExpandedRegion(.leading) { Text(context.attributes.name).foregroundStyle(Color.gold) }
                 DynamicIslandExpandedRegion(.trailing) { if !over(context) { stop(context) } }
                 DynamicIslandExpandedRegion(.bottom) { status(context) }
             } compactLeading: {
-                Image(systemName: "waveform").foregroundStyle(gold)
+                Image(systemName: "waveform").foregroundStyle(Color.gold)
             } compactTrailing: {
                 Text(context.state.doing).lineLimit(1)
             } minimal: {
-                Image(systemName: "waveform").foregroundStyle(gold)
+                Image(systemName: "waveform").foregroundStyle(Color.gold)
             }
             .widgetURL(link(context))
         }
@@ -119,11 +115,11 @@ struct AgentOnLockScreen: Widget {
 
     private func stop(_ context: Context) -> some View {
         Button(intent: StopAgent(agent: context.attributes.id)) {
-            Text("Stop").padding(.horizontal, 12).frame(minHeight: 44)
-                .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
+            Text("Stop").padding(.horizontal, 12).frame(minHeight: 40)
+                .key(.raise)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(ink)
+        .foregroundStyle(Color.ink)
         .accessibilityLabel("Stop \(context.attributes.name)")
     }
 
@@ -135,6 +131,6 @@ struct AgentOnLockScreen: Widget {
             }
         }
         .font(.footnote)
-        .foregroundStyle(dim)
+        .foregroundStyle(Color.dim)
     }
 }
