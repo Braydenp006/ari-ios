@@ -53,7 +53,7 @@ struct MarkView: View {
                 .disabled(drawing.strokes.isEmpty)
                 .padding(8)
         }
-        .background(.black)
+        .background(Color.ground)
         .interactiveDismissDisabled()   // drawing downwards would close it
     }
 

@@ -21,8 +21,8 @@ final class ShareController: UIViewController {
         message.textAlignment = .center
         message.numberOfLines = 0
         let banner = UIView()
-        banner.backgroundColor = .black
-        banner.layer.cornerRadius = 4
+        banner.backgroundColor = UIColor(Color(red: 0.051, green: 0.082, blue: 0.071))
+        banner.layer.cornerRadius = 14
         banner.layer.borderWidth = 1
         banner.layer.borderColor = UIColor(red: 0.812, green: 0.722, blue: 0.486, alpha: 1).cgColor
         view.addSubview(banner)
@@ -187,7 +187,7 @@ private struct PlacePicker: View {
     let chats: [ChatName]
     let pick: (Place?) -> Void
     @State private var words = ""
-    private let line = Color(red: 0.290, green: 0.251, blue: 0.161)
+    private let line = Color(red: 0.141, green: 0.212, blue: 0.180)
 
     var body: some View {
         VStack(spacing: 12) {   // the look is in App/Look.swift; iOS's own bar would make the button Liquid Glass
@@ -198,13 +198,13 @@ private struct PlacePicker: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
+                    .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
             }
             TextField("Search", text: $words)
                 .autocorrectionDisabled()
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(line) }
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
             List {
                 rows("New chat in a folder", folders) { .inFolder($0) }
                 rows("Add to a chat", chats) { .inChat($0) }
@@ -213,7 +213,7 @@ private struct PlacePicker: View {
             .scrollContentBackground(.hidden)
         }
         .padding([.horizontal, .top])
-        .background(.black)
+        .background(Color(red: 0.051, green: 0.082, blue: 0.071))
         .tint(Color(red: 0.812, green: 0.722, blue: 0.486))
     }
 
@@ -222,7 +222,7 @@ private struct PlacePicker: View {
         if !found.isEmpty {
             Section {
                 ForEach(found) { one in
-                    Button(one.title) { pick(place(one)) }.foregroundStyle(.primary).listRowBackground(Color.black).listRowSeparatorTint(line)
+                    Button(one.title) { pick(place(one)) }.foregroundStyle(.primary).listRowBackground(Color(red: 0.051, green: 0.082, blue: 0.071)).listRowSeparatorTint(line)
                 }
             } header: {
                 Text(title).font(.system(.subheadline, design: .serif)).foregroundStyle(.tint)

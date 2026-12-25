@@ -187,15 +187,23 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study, .settings] && BarLayout(rawValue: bar.rawValue) == bar)
+    #expect(bar.pinned == [.inbox, .desktop, .dashboard] && bar.rest == [.scan, .mark, .translate, .study, .settings, .size] && BarLayout(rawValue: bar.rawValue) == bar)
     bar.pin(.scan)   // full
     #expect(bar == BarLayout())
     bar.unpin(.inbox)
     bar.pin(.mark)
-    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study settings")
+    #expect(bar.rawValue == "desktop dashboard mark|inbox scan translate study settings size")
     #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
     let odd = BarLayout(rawValue: "scan scan gone inbox desktop dashboard mark|scan")   // never loses one, never shows one twice
-    #expect(odd.pinned == [.scan, .inbox, .desktop] && odd.rest == [.dashboard, .mark, .translate, .study, .settings])   // the bar held four before
+    #expect(odd.pinned == [.scan, .inbox, .desktop] && odd.rest == [.dashboard, .mark, .translate, .study, .settings, .size])   // the bar held four before
+}
+
+@Test func ownChatScreen() throws {
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.243:8112&key=\(key)")), id = "0d5c1f4e-1111-4222-8333-444455556666"
+    #expect(home.ownChat(id).absoluteString == "http://192.168.2.243:3000/ari/#\(id)" && home.ownChat("x/../y").absoluteString == "http://192.168.2.243:3000/ari/#")
+    #expect(home.isChats(home.ownChats) && home.isChats(home.chat(id)))
+    for other in ["http://192.168.2.243:8112/dashboard/studio/", "http://evil.example:3000/ari/", "https://192.168.2.243:3000/"] { #expect(!home.isChats(URL(string: other)!), "\(other)") }
+    #expect(!home.isChats(nil))
 }
 
 @Test func onlyTheChatsPageUnlocks() throws {

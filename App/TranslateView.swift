@@ -238,7 +238,6 @@ private final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
 @available(iOS 18.0, *)
 struct TranslateView: View {
-    let close: () -> Void
     @StateObject private var interpreter = Interpreter()
     @AppStorage("translateTo") private var theirs = "es"
     @State private var toThem: TranslationSession.Configuration?
@@ -247,7 +246,7 @@ struct TranslateView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar(title: "Translate") {
+            SectionBar(title: "Translate", talks: false) {
                 Menu {
                     Picker("Their language", selection: $theirs) { ForEach(interpreter.languages, id: \.self) { Text(Interpreter.name($0)).tag($0) } }
                 } label: {
@@ -256,8 +255,6 @@ struct TranslateView: View {
                 .menuStyle(.button)
                 .disabled(interpreter.isOn)
                 .accessibilityLabel("Their language: \(Interpreter.name(theirs))")
-            } right: {
-                Button("Done", action: close)
             }
             ScrollViewReader { scroll in
                 ScrollView {
@@ -291,7 +288,7 @@ struct TranslateView: View {
             .padding([.horizontal, .bottom])
             if interpreter.isOn { Button("Stop") { interpreter.stop() }.buttonStyle(.ledger(.danger, wide: true)).padding([.horizontal, .bottom]) }
         }
-        .background(.black)
+        .background(Color.ground)
         // One at a time: the first asks to download the languages, and then the second already has them.
         .background { Color.clear.translationTask(toThem) { session in await run(.me, session) } }
         .background { Color.clear.translationTask(toMe) { session in await run(.them, session) } }

@@ -17,14 +17,10 @@ struct InboxView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar(title: "Inbox") {
-                sorter
-            } right: {
-                Button("Done") { ari.page = nil }
-            }
+            SectionBar(title: "Inbox") { if !ari.notices.isEmpty { sorter } }
             List {
                 if !ari.approvals.isEmpty {
-                    Section { ForEach(ari.approvals) { RequestView(ari: ari, approval: $0) } } header: { Text("Needs your OK").font(.heading) }
+                    Section { ForEach(ari.approvals) { RequestView(ari: ari, approval: $0).card() } } header: { Text("Needs your OK").font(.heading) }
                         .ledgerRow()
                 }
                 if sorting == Sorting.category {
@@ -38,7 +34,7 @@ struct InboxView: View {
             .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
             .refreshable { await ari.refresh() }
         }
-        .background(.black)
+        .background(Color.ground)
     }
 
     private var sorter: some View {
@@ -84,6 +80,7 @@ struct InboxView: View {
                 }
                 Spacer(minLength: 0)
             }
+            .card()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -92,7 +89,7 @@ struct InboxView: View {
 }
 
 private extension View {
-    func ledgerRow() -> some View { listRowBackground(Color.black).listRowSeparatorTint(.line) }
+    func ledgerRow() -> some View { listRowBackground(Color.ground).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14)) }
 }
 
 /// One request in full, exactly as it's signed. Yes needs Face ID.
@@ -130,11 +127,11 @@ private struct Thumbnail: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color.black
+        Color.raise
             .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
             .frame(width: 60, height: 60)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.line) }
+            .clipShape(RoundedRectangle.control)
+            .overlay { RoundedRectangle.control.strokeBorder(Color.line) }
             .accessibilityHidden(true)
             .task {
                 guard let (data, answer) = try? await URLSession.shared.data(for: request), (answer as? HTTPURLResponse)?.statusCode == 200 else { return }

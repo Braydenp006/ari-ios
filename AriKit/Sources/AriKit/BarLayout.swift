@@ -1,15 +1,15 @@
-/// What can be on the app's bar, besides Talk and More.
-public enum BarItem: String, CaseIterable, Sendable { case inbox, desktop, dashboard, scan, mark, translate, study, settings }
+/// What can be on the app's bar, besides Chat and More.
+public enum BarItem: String, CaseIterable, Sendable { case inbox, desktop, dashboard, scan, mark, translate, study, settings, size }
 
 /// Which of them are on the bar, and which are under More. Kept as "inbox desktop|scan".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
-    /// With Talk and More that makes five, like an iPhone's tab bar.
+    /// With Chat and More that makes five, like an iPhone's tab bar.
     public static let most = 3
 
     public var pinned: [BarItem]
     public var rest: [BarItem]
 
-    public init() { self.init(rawValue: "inbox desktop dashboard|scan mark translate study settings") }
+    public init() { self.init(rawValue: "inbox desktop dashboard|scan mark translate study settings size") }
 
     /// Anything unknown or double is left out, and what's missing, such as a button from a newer version, goes under More.
     public init(rawValue: String) {

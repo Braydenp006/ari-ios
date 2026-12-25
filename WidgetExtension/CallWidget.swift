@@ -117,13 +117,13 @@ private struct CallView: View {
             Spacer(minLength: 0)
             Button(intent: CallMe()) {
                 Label("Call me", systemImage: "phone.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                    .background(gold, in: RoundedRectangle(cornerRadius: 4))
+                    .background(gold, in: RoundedRectangle(cornerRadius: 10, style: .circular))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.black)
             .accessibilityLabel("Have Ari call you")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(.black, for: .widget)
+        .containerBackground(Color(red: 0.051, green: 0.082, blue: 0.071), for: .widget)
     }
 }

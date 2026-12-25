@@ -10,20 +10,15 @@ struct ServerPageView: View {
     @ObservedObject var ari: Ari
     var talks = false   // the desktop: talk to the chat under it without leaving the screen
     @ObservedObject private var talk = Talk.shared
+    @AppStorage(TextSize.key) private var percent = 100.0
     @State private var failed = false
     @State private var attempt = 0
-    @State private var full = false   // the desktop page asked for the whole screen (desktop/web/desktop.js)
+    @Binding var full: Bool   // the desktop page asked for the whole screen (desktop/web/desktop.js)
 
     var body: some View {
         VStack(spacing: 0) {
             if !full {
-                HStack(spacing: 8) {
-                    if talks { talking }
-                    Spacer()
-                    Button("Close") { ari.page = nil }.buttonStyle(.ledger(slim: true))
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
+                SectionBar(title: title, talks: !talks) { if talks { talking } }
             }
             if talks, case .failed(let why) = talk.state {
                 Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
@@ -31,8 +26,8 @@ struct ServerPageView: View {
             if let approval = ari.approvals.first {
                 RequestView(ari: ari, approval: approval)
                     .id(approval.id)
-                    .padding()
-                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.gold) }
+                    .card()
+                    .overlay { RoundedRectangle.card.strokeBorder(Color.gold.opacity(0.6)) }
                     .padding(.horizontal)
                     .padding(.bottom, 8)
             }
@@ -47,17 +42,16 @@ struct ServerPageView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ServerPage(url: url, failed: $failed, full: $full).id(attempt).accessibilityLabel(title)
+                ServerPage(url: url, percent: talks ? 100 : percent, failed: $failed, full: $full).id(attempt).accessibilityLabel(title)
                     .ignoresSafeArea(.container, edges: full ? .all : [])   // the page keeps clear of the notch itself
             }
         }
-        .background(.black)
+        .background(Color.ground)
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .onChange(of: full) { _, full in Self.turn(sideways: full) }
         .onChange(of: failed) { _, failed in if failed { full = false } }   // the way out was on the page
-        .onDisappear { if full { Self.turn(sideways: false) } }
-        .interactiveDismissDisabled()   // dragging moves the mouse on the desktop
+        .onDisappear { if full { Self.turn(sideways: false); full = false } }
         .onChange(of: talk.chat) { _, chat in   // a new conversation got its chat: show that one under the desktop
             guard talks, talk.isOn, let chat, let home = ari.home else { return }
             Task { _ = try? await ari.send(home.attachToDesktop(chat)) }
@@ -85,7 +79,7 @@ private extension ServerPageView {
                 .disabled(talk.state != .live)
             Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, slim: true)).accessibilityLabel("End talking")
         } else {
-            Button { Task { await start() } } label: { Label("Talk", systemImage: "waveform") }.buttonStyle(.ledger(.main, slim: true))
+            Button { Task { await start() } } label: { Image(systemName: "waveform") }.buttonStyle(.ledger(.main, slim: true)).accessibilityLabel("Talk")
         }
     }
 
@@ -105,6 +99,7 @@ extension Ari {
     /// For pages from the server. They keep nothing on the phone, and share no login with the chats.
     static func pageView(_ setup: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
         setup.websiteDataStore = kept
+        setup.applicationNameForUserAgent = "Mobile/15E148 AriSection"   // the pages then leave out their own title
         return WKWebView(frame: .zero, configuration: setup)
     }
 
@@ -128,6 +123,7 @@ extension Ari {
 
 private struct ServerPage: UIViewRepresentable {
     let url: URL
+    let percent: Double
     @Binding var failed: Bool
     @Binding var full: Bool
 
@@ -137,7 +133,7 @@ private struct ServerPage: UIViewRepresentable {
         let web = Ari.pageView()
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
-        web.backgroundColor = .black
+        web.backgroundColor = UIColor(Color.ground)
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         context.coordinator.watching = web.observe(\.url) { [weak coordinator = context.coordinator] web, _ in
@@ -149,7 +145,7 @@ private struct ServerPage: UIViewRepresentable {
         return web
     }
 
-    func updateUIView(_: WKWebView, context _: Context) {}
+    func updateUIView(_ web: WKWebView, context _: Context) { web.pageZoom = percent / 100 }
 
     static func dismantleUIView(_ web: WKWebView, coordinator _: Coordinator) {
         web.stopLoading()

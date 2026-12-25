@@ -3,7 +3,7 @@ import LocalAuthentication
 import SwiftUI
 import WebKit
 
-/// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app calls a few functions of the page, and the page tells it one thing: whether its sidebar is open.
+/// Open WebUI. The page gets no access to the app itself, and the phone's key never goes near it. The app calls a few functions of the page, and the page tells it a few things: whether its list is open, the text size, and that you tapped Talk or a section.
 @MainActor
 final class Chats: NSObject, ObservableObject {
     let home: Home
@@ -19,6 +19,9 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var unlocked = false   // the Locked folder is open, until you leave the app
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
+    @Published private(set) var own = false        // Ari's own chat screen, which has a Talk button. Open WebUI doesn't
+    private var direct = UserDefaults.standard.bool(forKey: "ownChats")   // it was the last one here, so go there without loading Open WebUI first
+    private var sizing: NSObjectProtocol?
     private var watching: NSKeyValueObservation?
     private let saver = Saver()
 
@@ -26,23 +29,26 @@ final class Chats: NSObject, ObservableObject {
         self.home = home
         super.init()
         web.navigationDelegate = self
-        web.configuration.userContentController.add(Ear { [weak self] in self?.sidebar = $0 }, name: "ariSidebar")   // webui/loader.js
+        web.configuration.userContentController.add(Ear { [weak self] in if let open = $0 as? Bool { self?.sidebar = open } }, name: "ariSidebar")   // webui/loader.js
+        web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // chat/web/ui.js
         web.uiDelegate = self
-        web.allowsBackForwardNavigationGestures = true
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
         web.isOpaque = false
-        web.backgroundColor = .black
+        web.backgroundColor = UIColor(Color.ground)
         watching = web.observe(\.url, options: [.initial, .new]) { [weak self] web, _ in
-            Task { @MainActor in self?.open = home.chatID(in: web.url) }
+            Task { @MainActor in self?.moved() }
+        }
+        sizing = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resize() }
         }
         Task {
             for _ in 0 ..< 50 where Talk.shared.state == .connecting { try? await Task.sleep(for: .milliseconds(100)) }   // Siri opened the app: talking comes first
-            if web.url == nil { web.load(URLRequest(url: home.chats)) }
+            if web.url == nil { web.load(URLRequest(url: start)) }
         }
     }
 
     func show(_ chat: String) {
-        web.load(URLRequest(url: home.chat(chat), cachePolicy: .reloadRevalidatingCacheData))
+        web.load(URLRequest(url: direct ? home.ownChat(chat) : home.chat(chat), cachePolicy: .reloadRevalidatingCacheData))
     }
 
     /// Into the message box of the chat on screen, by webui/loader.js. You send it yourself.
@@ -61,9 +67,54 @@ final class Chats: NSObject, ObservableObject {
         guard unlocked else { return }
         covered = true   // until the page has loaded again
         Task {
-            if await tell("close") { unlocked = false } else { web.load(URLRequest(url: home.chats)) }
+            if await tell("close") { unlocked = false } else { web.load(URLRequest(url: start)) }
         }
     }
+
+    private var start: URL { direct ? home.ownChats : home.chats }
+
+    /// Back to the chats from another page here, such as Studio or the study cards.
+    func returnToChats() {
+        if !home.isChats(web.url) || web.url?.path.hasPrefix("/artifacts") == true { web.load(URLRequest(url: start)) }
+    }
+
+    private func moved() {
+        open = home.chatID(in: web.url)
+        web.allowsBackForwardNavigationGestures = !home.isChats(web.url)   // there, swiping pulls out the list
+        resize()
+    }
+
+    /// What Ari's own chat screen says. Frames inside it can't.
+    private func hear(_ said: Any) {
+        guard home.isChats(web.url), let said = said as? [String: Any] else { return }
+        if let main = said["main"] as? Bool {   // it's on screen, and whether it's your main one
+            (own, direct) = (true, main)
+            UserDefaults.standard.set(main, forKey: "ownChats")
+            sized = 0
+            resize()
+            talking(Talk.shared.isOn)
+        }
+        if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
+        switch said["open"] as? String {
+        case "talk": Talk.shared.open(in: open)
+        case "dashboard": Ari.shared.page = .dashboard
+        case "settings": Ari.shared.page = .settings
+        default: break
+        }
+    }
+
+    private var sized = 0.0
+    /// Ari's own screen does its own sizes. Studio and the rest are zoomed, like a browser would.
+    private func resize() {
+        let now = TextSize.now
+        let zoom = home.isChats(web.url) ? 1 : now / 100
+        if web.pageZoom != zoom { web.pageZoom = zoom }
+        guard own, sized != now else { return }
+        sized = now
+        web.evaluateJavaScript("window.ariSize?.(\(Int(now)))")
+    }
+
+    func talking(_ on: Bool) { if own { web.evaluateJavaScript("window.ariTalking?.(\(on))") } }
 
     private func tell(_ what: String) async -> Bool {
         (try? await web.callAsyncJavaScript("return window.ariLock.\(what)()", contentWorld: .page)) as? Bool == true
@@ -73,7 +124,7 @@ final class Chats: NSObject, ObservableObject {
 
     func retry() {
         failed = false
-        web.load(URLRequest(url: web.url ?? home.chats))
+        web.load(URLRequest(url: web.url ?? start))
     }
 }
 
@@ -114,9 +165,15 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
-    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { (failed, sidebar) = (false, false) }
+    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { (failed, sidebar, own) = (false, false, false) }
 
-    func webView(_: WKWebView, didFinish _: WKNavigation!) { covered = false }
+    func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
+        covered = false
+        if home.isChats(web.url), !own, ["", "/"].contains(web.url?.path ?? "") || open != nil {   // Open WebUI stayed: it's the main one here
+            direct = false
+            UserDefaults.standard.set(false, forKey: "ownChats")
+        }
+    }
 
     func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
         if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = true }
@@ -127,11 +184,11 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
 
 /// Only the page itself counts, not something shown inside it, such as an artifact.
 private final class Ear: NSObject, WKScriptMessageHandler {
-    private let hear: @MainActor (Bool) -> Void
-    init(_ hear: @escaping @MainActor (Bool) -> Void) { self.hear = hear }
+    private let hear: @MainActor (Any) -> Void
+    init(_ hear: @escaping @MainActor (Any) -> Void) { self.hear = hear }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.frameInfo.isMainFrame, let open = message.body as? Bool { hear(open) }
+        if message.frameInfo.isMainFrame { hear(message.body) }
     }
 }
 

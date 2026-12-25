@@ -34,9 +34,9 @@ struct PreviewView: View {
                 Color.black.opacity(open ? 0.75 : 0).ignoresSafeArea()
                 card
                     .frame(width: max(0, size.width), height: max(0, size.height))
-                    .background(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.line) }
+                    .background(Color.ground)
+                    .clipShape(RoundedRectangle.card)
+                    .overlay { RoundedRectangle.card.strokeBorder(Color.line) }
                     .scaleEffect(open || still ? 1 : from.map { max(0.05, $0.width / max(1, size.width)) } ?? 0.9)
                     .offset(open ? .zero : from.map { CGSize(width: $0.midX - all.midX, height: $0.midY - all.midY) } ?? .zero)
                     .opacity(open ? 1 : 0)
@@ -87,7 +87,7 @@ struct PreviewView: View {
             .disabled(shown == nil)
             if version > 0 {
                 PreviewPage(home: home, id: id, version: version, holder: page, ready: $ready).id(version)
-                    .overlay { if !ready { waiting.background(.black) } }
+                    .overlay { if !ready { waiting.background(Color.ground) } }
             } else if let problem {
                 ContentUnavailableView(problem, systemImage: "photo")
             } else {
@@ -220,7 +220,7 @@ private struct PreviewPage: UIViewRepresentable {
         holder.web = web
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
-        web.backgroundColor = .black
+        web.backgroundColor = UIColor(Color.ground)
         let page = context.coordinator.page
         Task {
             if await Ari.shared.signInFast(web) { web.load(URLRequest(url: page)) } else { Ari.shared.problem = CallProblem.unreachable.text }

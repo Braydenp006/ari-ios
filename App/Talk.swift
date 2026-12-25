@@ -58,6 +58,11 @@ final class Talk: NSObject, ObservableObject {
 
     /// `big` covers the chats, which are still loading when Siri opened the app.
     /// `rang`: Ari called, so it says why. `answered`: you picked up a call, so the phone may be locked. `first` is said for you.
+    /// The Talk button in the top right. `chat` is the one on screen.
+    func open(in chat: String? = nil) {
+        if isOn { showing = true } else { Task { await start(in: chat) } }
+    }
+
     func start(in chat: String?, big: Bool = false, rang: Bool = false, answered: Bool = false, first: String? = nil) async {
         if big, isOn { showing = true }
         if !answered, !isOn, Ari.shared.home != nil, Ringer.shared.inCar, await Ringer.shared.ringBack(in: chat, first: first) { return }

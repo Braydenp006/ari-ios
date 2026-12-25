@@ -40,6 +40,14 @@ public struct Home: Codable, Equatable, Sendable {
 
     public func chat(_ id: String) -> URL { chats.appendingPathComponent("c").appendingPathComponent(id) }
 
+    /// Ari's own chat screen (chat/web in the server's repo). Open WebUI's addresses lead there too, but only after loading Open WebUI first.
+    public var ownChats: URL { URL(string: "http://\(host):3000/ari/")! }
+
+    public func ownChat(_ id: String) -> URL { URL(string: "http://\(host):3000/ari/#\(UUID(uuidString: id) == nil ? "" : id)")! }
+
+    /// The pages that share the chats' login. Only they may use the app's functions, and swiping there pulls out the list of chats instead of going back.
+    public func isChats(_ url: URL?) -> Bool { url?.scheme == "http" && url?.host == host && url?.port == 3000 }
+
     /// The chat a page of Open WebUI is showing, if any: http://host:3000/c/<id>
     public func chatID(in url: URL?) -> String? {
         guard let url, url.host == host, url.port == 3000, url.pathComponents.count == 3, url.pathComponents[1] == "c" else { return nil }

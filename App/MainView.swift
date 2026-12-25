@@ -30,33 +30,40 @@ struct MainView: View {
     }
 
     /// A preview is drawn over the chats, not in a sheet, so the others make room for it and come back afterwards.
-    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.map(Sheet.page) ?? (ari.scanning ? .scan : talk.showing ? .talk : nil)) }
+    private var wanted: Sheet? { ari.draft.map(Sheet.draft) ?? (ari.preview != nil ? nil : ari.page.flatMap { $0.isSheet ? Sheet.page($0) : nil } ?? (ari.scanning ? .scan : talk.showing && ari.page != .desktop ? .talk : nil)) }
+
+    /// What's in front of the chats now. It follows `ari.page` a moment later, once it's known which side to slide from.
+    @State private var section: Ari.Page?
+    @State private var forward = true
+    @State private var typing = false   // the keyboard is up
+    @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var still
 
     init(home: Home) { _chats = StateObject(wrappedValue: Chats(home: home)) }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let why = ari.offline, !chats.failed {
+            if let why = ari.offline, !chats.failed, !ari.full {
                 Text(why).font(.footnote).foregroundStyle(Color.warning).frame(maxWidth: .infinity).padding(.horizontal).padding(.vertical, 6)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
             }
-            ChatsView(chats: chats)
-                .overlay { if chats.covered || chats.unlocked && phase != .active { Color.black } }   // also the picture iOS keeps for switching apps
-                .overlay {
-                    if chats.failed {
-                        VStack(spacing: 16) {
-                            Text(ari.offline ?? CallProblem.unreachable.text).multilineTextAlignment(.center)
-                            Button("Try again") { chats.retry() }.buttonStyle(.ledger(.main))
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.black)
-                    }
-                }
-            if talk.isOn { call }
-            if chats.failed || !chats.sidebar { bar }
+            front
+            if talk.isOn, section != .desktop { call }   // the desktop has its own Mute and End
+            if section == nil ? chats.failed || !chats.sidebar : !ari.full && !typing { bar }
         }
-        .background(.black)
-        .ignoresSafeArea(.keyboard)
+        .background(Color.ground)
+        .ignoresSafeArea(.keyboard, edges: section == nil ? .bottom : [])   // the chat page makes room by itself
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .onChange(of: ari.page, initial: true) { _, now in
+            guard now?.isSheet != true else { return }
+            forward = place(now) >= place(section)
+            Task {
+                try? await Task.sleep(for: .milliseconds(16))   // the one that leaves has to know the direction too, so the view is drawn with it first
+                guard ari.page == now else { return }
+                withAnimation(still ? Animation.easeInOut(duration: 0.15) : Animation.ari) { section = now }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: section)
         .accessibilityHidden(ari.preview != nil)
         .overlay { if let id = ari.preview { PreviewView(home: chats.home, id: id, chat: chats.open) { await chats.attach($0, $1) }.id(id) } }
         .fullScreenCover(item: $marking) { marking in MarkView(marking: marking) { picture in Task { await chats.attach(picture, marking.about) } } }
@@ -65,12 +72,8 @@ struct MainView: View {
             case .talk: TalkView(talk: talk)
             case .scan: ScanView { pages in ari.scanning = false; Task { await send(pages) } }.ignoresSafeArea()
             case .draft(let draft): DraftView(draft: draft).ignoresSafeArea()
-            case .page(.inbox): InboxView(ari: ari)
-            case .page(.arrange): ArrangeBar { ari.page = nil }
-            case .page(.translate): if #available(iOS 18.0, *) { TranslateView { ari.page = nil } }
-            case .page(.desktop): ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true)
-            case .page(.settings): ServerPageView(title: "Settings", url: chats.home.settings, ari: ari)
-            case .page(.dashboard): ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari)
+            case .page(.size): TextSizeView { ari.page = section }
+            case .page: ArrangeBar { ari.page = section }
             }
         }
         .onChange(of: wanted, initial: true) { _, now in
@@ -79,6 +82,7 @@ struct MainView: View {
             withTransaction(how) { sheet = now }
         }
         .onChange(of: talk.isOn) { _, on in
+            chats.talking(on)
             if !on, let chat = talk.chat { chats.show(chat) }   // what was said is in the chat now
         }
         .onChange(of: ari.offline) { _, why in
@@ -116,7 +120,7 @@ struct MainView: View {
         if ari.draft != nil {
             ari.draft = nil
         } else if ari.preview == nil {   // with a preview, the app closed it to make room
-            if ari.page != nil { ari.page = nil } else if ari.scanning { ari.scanning = false } else { talk.showing = false }
+            if ari.page?.isSheet == true { ari.page = section } else if ari.scanning { ari.scanning = false } else { talk.showing = false }
         }
         sheet = wanted
     }
@@ -129,20 +133,72 @@ struct MainView: View {
         ari.problem = !sent ? "The scan didn't reach Ari, so it wasn't saved. Scan it again once Ari can be reached." : chat == nil ? "Scan sent. Ari's notes come in a new chat." : "Scan sent. It's added to this chat in a moment."
     }
 
-    /// Like an iPhone's tab bar, with Talk in the middle. The keyboard covers it, and it makes room for the page's own row when its sidebar is open.
-    private var bar: some View {
-        let half = (layout.pinned.count + 1) / 2
-        return HStack(spacing: 0) {
-            ForEach(layout.pinned.prefix(half), id: \.self, content: button)
-            Button {
-                if talk.isOn { talk.showing = true } else { Task { await talk.start(in: chats.open) } }
-            } label: {
-                tab(talk.isOn ? "Talking" : chats.open == nil ? "Talk" : "Talk here") {
-                    Image(systemName: "waveform").foregroundStyle(Color.onGold).frame(width: 52, height: 28).background(Color.gold, in: RoundedRectangle(cornerRadius: 4))
-                }
-                .foregroundStyle(Color.gold)
+    /// The chats, and the section that slid in front of them.
+    private var front: some View {
+        ZStack {
+            chat.accessibilityHidden(section != nil)
+            if let section {
+                screen(section)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.ground)
+                    .id(section)
+                    .transition(slide)
+                    .zIndex(1)
             }
+        }
+    }
+
+    private var slide: AnyTransition {
+        still ? AnyTransition.opacity : AnyTransition.asymmetric(insertion: .move(edge: forward ? .trailing : .leading), removal: .move(edge: forward ? .leading : .trailing))
+    }
+
+    private var chat: some View {
+        ChatsView(chats: chats)
+            .overlay { if chats.covered || chats.unlocked && phase != .active { Color.ground } }   // also the picture iOS keeps for switching apps
+            .overlay {
+                if chats.failed {
+                    VStack(spacing: 16) {
+                        Text(ari.offline ?? CallProblem.unreachable.text).multilineTextAlignment(.center)
+                        Button("Try again") { chats.retry() }.buttonStyle(.ledger(.main))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.ground)
+                }
+            }
+    }
+
+    @ViewBuilder private func screen(_ page: Ari.Page) -> some View {
+        switch page {
+        case .inbox: InboxView(ari: ari)
+        case .translate: if #available(iOS 18.0, *) { TranslateView() }
+        case .desktop: ServerPageView(title: "Desktop", url: chats.home.desktop, ari: ari, talks: true, full: $ari.full)
+        case .settings: ServerPageView(title: "Settings", url: chats.home.settings, ari: ari, full: .constant(false))
+        case .dashboard: ServerPageView(title: "Dashboard", url: chats.home.dashboard, ari: ari, full: .constant(false))
+        case .arrange, .size: EmptyView()
+        }
+    }
+
+    private var half: Int { (layout.pinned.count + 1) / 2 }
+
+    /// Where it is on the bar, so each screen comes from the side of its button. Chat is in the middle, and what's under More is on the far right.
+    private func place(_ page: Ari.Page?) -> Int {
+        guard let page, let item = BarItem(rawValue: page.rawValue) else { return 0 }
+        guard let at = layout.pinned.firstIndex(of: item) else { return 100 + (layout.rest.firstIndex(of: item) ?? 0) }
+        return at < half ? at - half : at - half + 1
+    }
+
+    /// Like an iPhone's tab bar, with Chat in the middle. It stays when a section slides in. The keyboard covers it, and it makes room for the page's own row when its list is open.
+    private var bar: some View {
+        HStack(spacing: 0) {
+            ForEach(layout.pinned.prefix(half), id: \.self, content: button)
+            Button { if ari.page == nil { chats.returnToChats() } else { ari.page = nil } } label: {
+                tab("Chat", on: section == nil) { Image(systemName: section == nil ? "bubble.left.fill" : "bubble.left") }
+            }
+            .accessibilityAddTraits(section == nil ? .isSelected : [])
             ForEach(layout.pinned.dropFirst(half), id: \.self, content: button)
+            if !chats.own, section == nil {   // Open WebUI has no Talk button
+                Button { talk.open(in: chats.open) } label: { tab("Talk", on: false) { Image(systemName: "waveform") }.foregroundStyle(Color.gold) }
+            }
             Menu {
                 ForEach(layout.rest, id: \.self) { item in
                     Button { open(item) } label: { Label(name(item), systemImage: image(item)) }.disabled(!works(item))
@@ -150,14 +206,15 @@ struct MainView: View {
                 Divider()
                 Button { ari.page = .arrange } label: { Label("Arrange the bar", systemImage: "slider.horizontal.3") }
             } label: {
-                tab("More") { Image(systemName: hidesApproval ? "exclamationmark.shield.fill" : "ellipsis").frame(height: 28) }
+                tab("More", on: section.map { place($0) >= 100 } ?? false) { Image(systemName: hidesApproval ? "exclamationmark.shield.fill" : "ellipsis") }
             }
             .accessibilityLabel(hidesApproval ? "More, \(ari.approvals.count) to approve" : "More")
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.ink)
-        .padding(.horizontal, 4)
-        .padding(.top, 5)
+        .foregroundStyle(Color.dim)
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .background { Color.side.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
@@ -172,19 +229,23 @@ struct MainView: View {
         }
         .font(.callout)
         .padding(.horizontal)
-        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+        .background(Color.side)
     }
 
     private func button(_ item: BarItem) -> some View {
-        Button { open(item) } label: { tab(item.short) { Image(systemName: image(item)).frame(height: 28) } }.accessibilityLabel(name(item)).disabled(!works(item))
+        let on = section?.rawValue == item.rawValue
+        return Button { open(item) } label: { tab(item.short, on: on) { Image(systemName: image(item)) } }
+            .accessibilityLabel(name(item)).accessibilityAddTraits(on ? .isSelected : []).disabled(!works(item))
     }
 
-    private func tab(_ name: String, @ViewBuilder _ icon: () -> some View) -> some View {
+    private func tab(_ name: String, on: Bool, @ViewBuilder _ icon: () -> some View) -> some View {
         VStack(spacing: 2) {
-            icon().font(.system(size: 19))
+            icon().font(.system(size: 18)).frame(width: 54, height: 28)
+                .background { if on { RoundedRectangle.control.fill(Color.gold.opacity(0.16)).matchedGeometryEffect(id: "pill", in: pill) } }
             Text(name).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, minHeight: 46)
+        .foregroundStyle(on ? Color.gold : hidesApproval && name == "More" ? Color.warning : Color.dim)
+        .frame(maxWidth: .infinity, minHeight: 48)
         .contentShape(Rectangle())
     }
 
@@ -210,10 +271,15 @@ struct MainView: View {
         case .desktop: ari.page = .desktop
         case .dashboard: ari.page = .dashboard
         case .scan: ari.scanning = true
-        case .mark: marking = Marking.of(chats.web)
+        case .mark:
+            ari.page = nil   // what it copies is the chat page
+            marking = Marking.of(chats.web)
         case .translate: ari.page = .translate
-        case .study: chats.study()
+        case .study:
+            ari.page = nil
+            chats.study()
         case .settings: ari.page = .settings
+        case .size: ari.page = .size
         }
     }
 }
@@ -237,6 +303,6 @@ struct PairView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black)
+        .background(Color.ground)
     }
 }

@@ -12,6 +12,7 @@ extension BarItem {
         case .translate: "Translate a conversation"
         case .study: "Study cards"
         case .settings: "Settings"
+        case .size: "Text size"
         }
     }
 
@@ -22,6 +23,7 @@ extension BarItem {
         case .mark: "Circle"
         case .translate: "Translate"
         case .study: "Study"
+        case .size: "Text"
         default: name
         }
     }
@@ -36,11 +38,12 @@ extension BarItem {
         case .translate: "translate"
         case .study: "rectangle.on.rectangle.angled"
         case .settings: "gearshape"
+        case .size: "textformat.size"
         }
     }
 }
 
-/// Which buttons are on the bar beside Talk, in what order, and which are under More.
+/// Which buttons are on the bar beside Chat, in what order, and which are under More.
 struct ArrangeBar: View {
     let close: () -> Void
     @AppStorage("bar") private var layout = BarLayout()
@@ -73,7 +76,7 @@ struct ArrangeBar: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         }
-        .background(.black)
+        .background(Color.ground)
     }
 
     private func row(_ item: BarItem, _ image: String, _ does: String, _ move: @escaping () -> Void) -> some View {
@@ -84,7 +87,7 @@ struct ArrangeBar: View {
                 .buttonStyle(.borderless)
                 .accessibilityLabel(does)
         }
-        .listRowBackground(Color.black)
+        .listRowBackground(Color.ground)
         .listRowSeparatorTint(.line)
     }
 }

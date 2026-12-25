@@ -19,7 +19,7 @@ struct AriApp: App {
                     PairView()
                 }
             }
-            .smallerText()
+            .sizedText()
             .tint(.gold)
             .preferredColorScheme(.dark)
             .onOpenURL { link in
@@ -43,7 +43,11 @@ struct AriApp: App {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings }
+    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, size
+
+        /// These come up from below for a moment. The others slide in, and the bar stays.
+        var isSheet: Bool { self == .arrange || self == .size }
+    }
 
     static let shared = Ari()
 
@@ -51,6 +55,7 @@ final class Ari: ObservableObject {
     @Published private(set) var approvals: [Approval] = []
     @Published private(set) var notices: [Notice] = []
     @Published var page: Page?
+    @Published var full = false          // the desktop has the whole screen
     @Published var scanning = false
     @Published var preview: PreviewID?
     var tapped: Tapped?                  // the picture in a chat that a preview grows out of, if it started with one

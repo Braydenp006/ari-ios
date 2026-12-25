@@ -81,7 +81,7 @@ struct TalkView: View {
             .padding(.horizontal)
             TypeBar(prompt: "Type instead", enabled: talk.state == .live) { await talk.type($0) }
         }
-        .background(.black)
+        .background(Color.ground)
         .onDisappear { Task { await talk.film(false) } }   // never on without seeing it
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in Task { await talk.film(false) } }
         .fullScreenCover(isPresented: $camera) {
