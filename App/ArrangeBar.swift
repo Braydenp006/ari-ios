@@ -6,7 +6,6 @@ extension BarItem {
         switch self {
         case .studio: "Studio"
         case .desktop: "Desktop"
-        case .mark: "Circle something on screen"
         case .translate: "Translate a conversation"
         case .study: "Study cards"
         case .settings: "Settings"
@@ -17,7 +16,6 @@ extension BarItem {
         switch self {
         case .studio: "cube"
         case .desktop: "display"
-        case .mark: "pencil.tip.crop.circle"
         case .translate: "translate"
         case .study: "rectangle.on.rectangle.angled"
         case .settings: "gearshape"

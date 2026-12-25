@@ -187,15 +187,15 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.studio, .desktop, .settings] && bar.rest == [.mark, .translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.pin(.mark)   // full
+    #expect(bar.pinned == [.studio, .desktop, .settings] && bar.rest == [.translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.pin(.study)   // full
     #expect(bar == BarLayout())
     bar.unpin(.studio)
-    bar.pin(.mark)
-    #expect(bar.rawValue == "desktop settings mark|studio translate study")
+    bar.pin(.study)
+    #expect(bar.rawValue == "desktop settings study|studio translate")
     #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
-    let odd = BarLayout(rawValue: "mark mark inbox study desktop settings|mark")   // never loses one, never shows one twice
-    #expect(odd.pinned == [.mark, .study, .desktop] && odd.rest == [.settings, .studio, .translate])
+    let odd = BarLayout(rawValue: "mark translate translate inbox study desktop settings|translate")   // never loses one, never shows one twice, and "mark" was a button once
+    #expect(odd.pinned == [.translate, .study, .desktop] && odd.rest == [.settings, .studio])
 }
 
 @Test func ownChatScreen() throws {

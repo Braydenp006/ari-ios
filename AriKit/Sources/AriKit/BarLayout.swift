@@ -1,5 +1,5 @@
 /// What can be on the app's bar, besides Chat and More. Inbox and Dashboard are at the top of the chat list, and nothing is in both.
-public enum BarItem: String, CaseIterable, Sendable { case studio, desktop, settings, mark, translate, study }
+public enum BarItem: String, CaseIterable, Sendable { case studio, desktop, settings, translate, study }
 
 /// Which of them are on the bar, and which are under More. Kept as "studio desktop|mark".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
@@ -9,7 +9,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public var pinned: [BarItem]
     public var rest: [BarItem]
 
-    public init() { self.init(rawValue: "studio desktop settings|mark translate study") }
+    public init() { self.init(rawValue: "studio desktop settings|translate study") }
 
     /// Anything unknown or double is left out, and what's missing, such as a button from a newer version, goes under More.
     public init(rawValue: String) {

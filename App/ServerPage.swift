@@ -9,6 +9,8 @@ struct ServerPageView: View {
     @ObservedObject var kept: KeptPage
     @ObservedObject var ari: Ari
     var talks = false   // the desktop: talk to the chat under it without leaving the screen
+    var attach: (Data, String) async -> Void = { _, _ in }   // a picture and words, into the message box of the chats
+    @State private var marking: Marking?
     @ObservedObject private var talk = Talk.shared
 
     private var full: Bool { talks && ari.full }   // the desktop page asked for the whole screen (desktop/web/desktop.js)
@@ -16,7 +18,12 @@ struct ServerPageView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !full {
-                SectionBar(title: title, talks: !talks) { if talks { talking } }
+                SectionBar(title: title, talks: !talks) {
+                    if talks {
+                        MarkMenu(slim: true) { marking = Marking.of(kept.web, about: "Ari's desktop: ") }.disabled(kept.failed)
+                        talking
+                    }
+                }
                 if talks, case .failed(let why) = talk.state {
                     Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
                 }
@@ -31,13 +38,21 @@ struct ServerPageView: View {
             } else {
                 KeptView(web: kept.web).accessibilityLabel(title)
                     .ignoresSafeArea(.all, edges: full ? .all : [])   // also under the keyboard: the page keeps clear of it and the notch itself
+                    .overlay {
+                        if let marking {
+                            MarkView(marking: marking) { picture in
+                                self.marking = nil
+                                Task { await attach(picture, marking.about) }
+                            } close: { self.marking = nil }.id(marking.id)
+                        }
+                    }
                     .overlay(alignment: .top) { if full { request.frame(maxWidth: 480).padding(.top, 8) } }
             }
         }
         .background(Color.ground)
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
-        .onChange(of: full) { _, full in Self.turn(sideways: full) }
+        .onChange(of: full) { _, full in marking = nil; Self.turn(sideways: full) }
         .onAppear { kept.appear() }
         .onDisappear {
             if full { Self.turn(sideways: false) }
@@ -267,7 +282,8 @@ final class KeptPage: NSObject, ObservableObject {
         guard let said = said as? [String: Any] else { return }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
-        if let window = said["open"] as? String, ["icons", "main-screen"].contains(window) { Ari.shared.window = window }
+        if let window = said["open"] as? String, ["icons", "main-screen", "webui"].contains(window) { Ari.shared.window = window }
+        if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
     }
 }
 

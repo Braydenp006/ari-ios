@@ -23,6 +23,21 @@ struct Marking: Identifiable {
     }
 }
 
+/// The ... beside Talk, on the desktop and in a preview.
+struct MarkMenu: View {
+    var slim = false
+    let circle: () -> Void
+
+    var body: some View {
+        Menu {
+            Button(action: circle) { Label("Circle something", systemImage: "pencil.tip.crop.circle") }
+        } label: { Image(systemName: "ellipsis") }
+            .menuStyle(.button)
+            .buttonStyle(.ledger(slim: slim))
+            .accessibilityLabel("More")
+    }
+}
+
 /// Drawn right on what you're looking at, which holds still for it. Nothing else opens.
 struct MarkView: View {
     let marking: Marking

@@ -9,7 +9,6 @@ struct MainView: View {
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
-    @State private var marking: Marking?
     @AppStorage("bar2") private var layout = BarLayout()
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
@@ -75,8 +74,6 @@ struct MainView: View {
                 withAnimation(still ? Animation.easeInOut(duration: 0.15) : Animation.ari) { section = now }
             }
         }
-        .onChange(of: section) { _, now in if now != nil { marking = nil } }
-        .onChange(of: chats.open) { marking = nil }
         .sensoryFeedback(.selection, trigger: section)
         .accessibilityHidden(ari.preview != nil)
         .overlay { if let id = ari.preview { PreviewView(home: chats.home, id: id, chat: chats.open) { await chats.attach($0, $1) }.id(id) } }
@@ -196,14 +193,6 @@ struct MainView: View {
 
     private var chat: some View {
         ChatsView(chats: chats)
-            .overlay {
-                if let marking {
-                    MarkView(marking: marking) { picture in
-                        self.marking = nil
-                        Task { await chats.attach(picture, marking.about) }
-                    } close: { self.marking = nil }.id(marking.id)
-                }
-            }
             .overlay { if chats.covered || chats.unlocked && phase != .active { Color.ground } }   // also the picture iOS keeps for switching apps
             .overlay {
                 if chats.failed {
@@ -221,7 +210,10 @@ struct MainView: View {
         switch page {
         case .inbox: InboxView(ari: ari)
         case .translate: if #available(iOS 18.0, *) { TranslateView() }
-        case .desktop: ServerPageView(title: "Desktop", kept: .of(page, chats.home), ari: ari, talks: true)
+        case .desktop: ServerPageView(title: "Desktop", kept: .of(page, chats.home), ari: ari, talks: true) { picture, about in
+            ari.page = nil
+            await chats.attach(picture, about)
+        }
         case .settings: ServerPageView(title: "Settings", kept: .of(page, chats.home), ari: ari)
         case .dashboard: ServerPageView(title: "Dashboard", kept: .of(page, chats.home), ari: ari)
         case .studio: ServerPageView(title: "Studio", kept: .of(page, chats.home), ari: ari)
@@ -260,8 +252,6 @@ struct MainView: View {
                     Button { ari.page = .inbox } label: { Label(ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve", systemImage: "tray") }
                     Button { ari.page = .dashboard } label: { Label("Dashboard", systemImage: "gauge.with.dots.needle.33percent") }
                 }
-                Divider()
-                Button { ari.page = .arrange } label: { Label("Arrange the bar", systemImage: "slider.horizontal.3") }
             } label: {
                 tab(on: section.map { place($0) >= 100 } ?? false) { Image(systemName: "ellipsis") }
             }
@@ -308,7 +298,7 @@ struct MainView: View {
 
     private func works(_ item: BarItem) -> Bool {
         switch item {
-        case .mark, .study: !chats.failed
+        case .study: !chats.failed
         case .translate: !talk.isOn && Self.translates   // a call has the microphone
         default: true
         }
@@ -320,9 +310,6 @@ struct MainView: View {
         switch item {
         case .desktop: ari.page = .desktop
         case .studio: ari.page = .studio
-        case .mark:
-            ari.page = nil   // what it copies is the chat page
-            marking = Marking.of(chats.web)
         case .translate: ari.page = .translate
         case .study:
             ari.page = nil

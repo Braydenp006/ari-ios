@@ -63,11 +63,7 @@ struct PreviewView: View {
                 }
                 .disabled(shown == nil || fetching)
             } right: {
-                HStack(spacing: 8) {
-                    Button { marking = marking != nil ? nil : Marking.of(page.web, about: "Preview \(id.id), version \(version): ") } label: { Label("Circle something", systemImage: "pencil.tip.crop.circle").labelStyle(.iconOnly) }
-                        .disabled(shown == nil || shown?.isRecording == true)
-                    Button("Done") { close() }
-                }
+                Button("Done") { close() }
             }
             HStack(spacing: 8) {
                 versions
@@ -100,7 +96,10 @@ struct PreviewView: View {
             if shown?.isRecording == true {
                 talking.padding(10)
             } else {
-                TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(talking)) { await change($0) }
+                TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(HStack(spacing: 8) {
+                    MarkMenu { marking = Marking.of(page.web, about: "Preview \(id.id), version \(version): ") }.disabled(shown == nil || !ready)
+                    talking
+                })) { await change($0) }
             }
         }
     }
