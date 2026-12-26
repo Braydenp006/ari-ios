@@ -272,12 +272,18 @@ final class KeptPage: NSObject, ObservableObject {
         if page == .desktop { Ari.shared.full = shown && web.url?.fragment == "full" }
     }
 
+    /// How tall the clock's strip is. The pages reach under it, and iOS told them 0 (`env(safe-area-inset-top)`). Sideways it's at the side.
+    private static var clock: Double {
+        let edges = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets
+        return max(edges?.top ?? 0, edges?.left ?? 0)
+    }
+
     /// The pages make their own text bigger or smaller. The app's zoom would leave them narrower than the screen.
     private func resize() {
         let now = TextSize.now
         guard size != now || pace != Pace.now else { return }
         (size, pace) = (now, Pace.now)
-        let script = "window.ariBuild = 23; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(page == .desktop ? 1 : now / 100)); \(Pace.script)"
+        let script = "window.ariBuild = 24; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(page == .desktop ? 1 : now / 100)); \(Pace.script)"
         web.configuration.userContentController.removeAllUserScripts()
         web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.evaluateJavaScript(script)
