@@ -89,14 +89,30 @@ public enum TerminalText {
         return "…" + (end.firstIndex(of: "\n").map { String(end[$0...]) } ?? String(end))
     }
 
-    /// Splits at `;` outside quotes. ios_system only knows `&&` and `||`.
-    public static func steps(_ line: String) -> [String] {
-        var out = [""], quote: Character?, skip = false
-        for c in line {
-            if skip { skip = false } else if c == "\\", quote != "'" { skip = true } else if let now = quote { if c == now { quote = nil } } else if c == "'" || c == "\"" { quote = c } else if c == ";" { out.append(""); continue }
-            out[out.count - 1].append(c)
+    public struct Step: Equatable, Sendable {
+        public enum When: Sendable { case always, worked, failed }
+        public var command: String, when = When.always
+
+        /// Whether it runs, after what ran before it ended with `status`.
+        public func runs(after status: Int32) -> Bool { when == .always || (when == .worked) == (status == 0) }
+    }
+
+    /// Splits at `;`, `&&` and `||` outside quotes. ios_system runs one command, or some with `|` between them.
+    public static func steps(_ line: String) -> [Step] {
+        var out = [Step(command: "")], quote: Character?, skip = false
+        let all = Array(line)
+        var at = 0
+        while at < all.count {
+            let c = all[at], twice = at + 1 < all.count && all[at + 1] == c
+            at += 1
+            if skip { skip = false } else if c == "\\", quote != "'" { skip = true } else if let now = quote { if c == now { quote = nil } } else if c == "'" || c == "\"" { quote = c } else if c == ";" { out.append(Step(command: "")); continue } else if twice, c == "&" || c == "|" {
+                at += 1
+                out.append(Step(command: "", when: c == "&" ? .worked : .failed))
+                continue
+            }
+            out[out.count - 1].command.append(c)
         }
-        return out.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return out.map { Step(command: $0.command.trimmingCharacters(in: .whitespaces), when: $0.when) }.filter { !$0.command.isEmpty }
     }
 
     /// Safe as one word in any shell.

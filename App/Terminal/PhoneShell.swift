@@ -148,9 +148,9 @@ final class PhoneShell {
         let steps = TerminalText.steps(command)
         guard let first = steps.first else { return next() }
         out.began(command, (prompt.width + LineEditor.width(command)) / max(size.columns, 1) + 1)
-        let words = first.split(separator: " ").map(String.init)
+        let words = first.command.split(separator: " ").map(String.init)
         if steps.count == 1, let name = words.first, Self.own[name] != nil {
-            let status = itself(name, Array(words.dropFirst()), first)
+            let status = itself(name, Array(words.dropFirst()), first.command)
             guard name != "exit" else { return }
             out.ended(status)
             return next()
@@ -179,7 +179,7 @@ final class PhoneShell {
 
     // --- Running ------------------------------------------------------------------------------------------------------
 
-    private func execute(_ steps: [String]) {
+    private func execute(_ steps: [TerminalText.Step]) {
         var into: [Int32] = [-1, -1], from: [Int32] = [-1, -1]
         guard pipe(&into) == 0, pipe(&from) == 0, let input = fdopen(into[0], "r"), let output = fdopen(from[1], "w") else {
             (into + from).filter { $0 >= 0 }.forEach { _ = Darwin.close($0) }
@@ -204,7 +204,7 @@ final class PhoneShell {
         let runner = Thread { [weak self] in
             let session = UnsafeMutablePointer<CChar>(bitPattern: session)
             var status: Int32 = 0
-            for step in steps {
+            for step in steps where step.runs(after: status) {
                 ios_switchSession(session)
                 ios_setContext(session)
                 setenv("COLUMNS", "\(size.columns)", 1)
@@ -212,7 +212,7 @@ final class PhoneShell {
                 ios_setWindowSize(Int32(size.columns), Int32(size.rows), session)
                 ios_setStreams(input, output, output)
                 let pid = ios_fork()
-                status = ios_system(step.decomposedStringWithCanonicalMapping)   // file names are kept that way
+                status = ios_system(step.command.decomposedStringWithCanonicalMapping)   // file names are kept that way
                 ios_waitpid(pid)
                 ios_releaseThreadId(pid)
                 if status == 0 { status = ios_getCommandStatus() }

@@ -52,7 +52,7 @@ final class Console: TerminalView {
         if font != wanted { font = wanted }
         nativeBackgroundColor = look.back
         nativeForegroundColor = look.ink
-        backgroundColor = look.back
+        isOpaque = false   // SwiftTerm draws only the letters; its layer has the colour
         installColors(look.colours.map { SwiftTerm.Color(red: UInt16($0 >> 16 & 255) * 257, green: UInt16($0 >> 8 & 255) * 257, blue: UInt16($0 & 255) * 257) })
         caretColor = UIColor(Color.gold)
         selectedTextBackgroundColor = UIColor(Color.gold).withAlphaComponent(0.35)
@@ -126,7 +126,7 @@ struct ConsoleView: UIViewRepresentable {
     let console: Console
 
     func makeUIView(context _: Context) -> UIView { Box(console) }
-    func updateUIView(_ box: UIView, context _: Context) { box.backgroundColor = console.backgroundColor }
+    func updateUIView(_ box: UIView, context _: Context) { box.backgroundColor = console.nativeBackgroundColor }
 
     private final class Box: UIView {
         private let console: Console

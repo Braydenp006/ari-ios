@@ -13,7 +13,7 @@ struct TryTerminal: View {
             var said = "focus \(console.isFirstResponder)\nframe \(console.convert(console.bounds, to: nil))\n"
             func keep(_ end: String = "") { try? (said + "----\n" + console.last(200) + "\n" + end).write(to: .documentsDirectory.appending(path: "try.txt"), atomically: true, encoding: .utf8) }
             keep()
-            for line in ["echo one two | tr a-z A-Z", "mkdir -p box && cd box && touch a.txt && ls", "cd ..", "python3 -c 'print(6*7)'", "python3 -c 'import ssl, json, sqlite3; print(ssl.OPENSSL_VERSION)'", "nosuchthing", "pip install humanize", "python3 -c 'import humanize; print(humanize.intcomma(1234567))'"] {
+            for line in ["echo one two | tr a-z A-Z", "mkdir -p box && cd box && echo hi > a.txt && ls | tr a-z A-Z", "cd ..", "python3 -c 'print(6*7)'", "python3 -c 'import ssl, json, sqlite3; print(ssl.OPENSSL_VERSION)'", "nosuchthing || echo saved | tr a-z A-Z", "pip install humanize", "python3 -c 'import humanize; print(humanize.intcomma(1234567))'"] {
                 for letter in line { console.insertText(String(letter)) }
                 console.insertText("\n")
                 for _ in 0 ..< 100 {

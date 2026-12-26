@@ -139,7 +139,10 @@ final class TerminalTests: XCTestCase {
 
     func testText() {
         XCTAssertEqual(TerminalText.paste("a\r\nb\u{1B}[A\rc\n").lines, ["a", "b[A", "c"])
-        XCTAssertEqual(TerminalText.steps("cd a; echo 'x;y' \";\" \\; z;; ls && b"), ["cd a", "echo 'x;y' \";\" \\; z", "ls && b"])
+        XCTAssertEqual(TerminalText.steps("cd a; echo 'x;y&&' \";\" \\; z;; ls | wc 2>&1 && b||c").map(\.command), ["cd a", "echo 'x;y&&' \";\" \\; z", "ls | wc 2>&1", "b", "c"])
+        XCTAssertEqual(TerminalText.steps("a; b && c || d").map(\.when), [.always, .always, .worked, .failed])
+        XCTAssertEqual(TerminalText.steps("a; b && c || d").map { $0.runs(after: 1) }, [true, true, false, true])
+        XCTAssertEqual(TerminalText.steps("a; b && c || d").map { $0.runs(after: 0) }, [true, true, true, false])
         XCTAssertEqual(TerminalText.quoted("a b'c"), "'a b'\\''c'"); XCTAssertEqual(TerminalText.quoted("a/b.txt"), "a/b.txt"); XCTAssertEqual(TerminalText.quoted(""), "''")
         XCTAssertEqual(TerminalText.tail("aaa\nbbb\nccc", most: 6), "…\nccc")
     }
