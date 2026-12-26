@@ -45,7 +45,10 @@ jobs:
           grep -q "^---- done" "$said" 2>/dev/null || sample Ari 1 -file build/seen/where.txt >/dev/null 2>&1 || true
           sleep 3   # a crash report takes a moment
           xcrun simctl io "$phone" screenshot build/seen/terminal.png || true
-          cp ~/Library/Logs/DiagnosticReports/Ari* build/seen/ 2>/dev/null || true
+          if ! grep -q "^---- done" "$said" 2>/dev/null; then   # why it stopped
+            xcrun simctl spawn "$phone" log show --last 3m --style compact --predicate 'process == "Ari" OR eventMessage CONTAINS "com.braydenp.ari"' > build/seen/log.txt 2>&1 || true
+            for _ in $(seq 15); do find ~/Library/Logs/DiagnosticReports -name 'Ari-*' -exec cp {} build/seen/ \; ; ls build/seen/Ari-* >/dev/null 2>&1 && break; sleep 2; done
+          fi
           cat "$said" | tee build/seen/try.txt || true
           for words in "focus true" "ONE TWO" "a.txt" "42" "OpenSSL" "1,234,567"; do grep -qF -- "$words" "$said" || { echo "::error::the terminal didn't say: $words"; bad=1; }; done
           [ -z "${bad:-}" ]
