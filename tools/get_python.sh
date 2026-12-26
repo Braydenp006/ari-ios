@@ -12,6 +12,7 @@ rm -rf Python.xcframework
 tar xzf "$file" Python.xcframework
 lib=Python.xcframework/lib/python${version%-*}
 rm -rf "$lib"/{test,idlelib,tkinter,turtledemo,turtle.py,__phello__}   # tests, and what needs a computer's windows
+rm -f Python.xcframework/*/lib*/python*/lib-dynload/{_test,_ctypes_test,xx,_xx}*   # Python's own tests: Apple signs every part online, 17 seconds each
 # certificates for https in Python and curl: the ones that come with pip
 python3 -c 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("pip/_vendor/certifi/cacert.pem"))' "$lib"/ensurepip/_bundled/pip-*.whl > App/ShellHelp/cacert.pem
 echo "$version" > Python.xcframework/.ari
