@@ -43,7 +43,7 @@ struct AriApp: App {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, studio
+    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, studio, study
 
         /// This one comes up from below for a moment. The others slide in, and the bar stays.
         var isSheet: Bool { self == .arrange }

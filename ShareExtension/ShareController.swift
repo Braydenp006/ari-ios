@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// "Ari" in the share sheet: sends a link, some text, a picture, a PDF or a video to the server, which answers with a notification.
 /// It only shows a small banner at the top; the app you shared from stays visible behind it.
-/// For a few seconds the banner offers a project's board (for a screenshot you circled something on), a folder for its chat, or adding it to a chat as a reference. Without a tap it's sent as usual.
+/// For a few seconds the banner offers a project's board (for a screenshot you circled something on), a course's files, a folder for its chat, or adding it to a chat as a reference. Without a tap it's sent as usual.
 final class ShareController: UIViewController {
     private let message = UILabel()
     private let choose = UIButton(type: .system)
@@ -66,7 +66,9 @@ final class ShareController: UIViewController {
             let folders = found.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
             let listed = isPicture ? try? await URLSession.shared.data(for: home.everyBoard).0 : nil
             let boards = listed.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
-            let picker = UIHostingController(rootView: PlacePicker(boards: boards, folders: folders, chats: chats) { [weak self] place in
+            let taught = isFile ? try? await URLSession.shared.data(for: home.everyCourse).0 : nil
+            let courses = taught.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
+            let picker = UIHostingController(rootView: PlacePicker(boards: boards, courses: courses, folders: folders, chats: chats) { [weak self] place in
                 self?.dismiss(animated: true)
                 guard let place else {
                     self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
@@ -80,8 +82,22 @@ final class ShareController: UIViewController {
         }
     }
 
-    private var isPicture: Bool {
-        (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }.contains { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+    private var items: [NSItemProvider] { (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] } }
+    private var isPicture: Bool { items.contains { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) } }
+    /// Not a link or a few words, which a course has no place for.
+    private var isFile: Bool { items.contains { Self.fileType($0) != nil } }
+
+    private static func fileType(_ item: NSItemProvider) -> UTType? {
+        item.registeredTypeIdentifiers.compactMap { UTType($0) }.first { $0.conforms(to: .data) && !$0.conforms(to: .url) && $0 != .plainText && $0 != .utf8PlainText && $0.preferredFilenameExtension != nil }
+    }
+
+    /// Any kind of file, such as slides: a course only keeps it.
+    private func anyFile() async throws -> (Data, String)? {
+        for item in items {
+            guard let kind = Self.fileType(item), let end = kind.preferredFilenameExtension else { continue }
+            return (try await data(item, kind), ((item.suggestedName ?? "shared") as NSString).deletingPathExtension + "." + end)
+        }
+        return nil
     }
 
     private func send(to place: Place? = nil, note: String? = nil) async {
@@ -95,7 +111,12 @@ final class ShareController: UIViewController {
                 let size = try video.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard size <= 200_000_000 else { throw Problem("That video is over 200 MB, which is too big to send. Trim it first.") }
                 let progress = Sent { [weak self] part in self?.message.text = "Sending to Ari… \(Int(part * 100))%" }
-                guard let sent = try? await URLSession.shared.upload(for: home.share(nil, name: video.lastPathComponent, to: place?.chat, in: place?.folder), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
+                guard let sent = try? await URLSession.shared.upload(for: place?.course.map { home.courseFile(nil, name: video.lastPathComponent, in: $0) } ?? home.share(nil, name: video.lastPathComponent, to: place?.chat, in: place?.folder), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
+                answer = sent.1
+            } else if let course = place?.course {
+                guard let (data, name) = try await anyFile() else { throw Problem("That can't go in a course. Share a file.") }
+                guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send from here. Add it in Study instead.") }
+                guard let sent = try? await URLSession.shared.data(for: home.courseFile(data, name: name, in: course)) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
             } else {
                 guard var (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
@@ -191,15 +212,17 @@ private final class Sent: NSObject, URLSessionTaskDelegate {
 }
 
 private enum Place {
-    case inFolder(ChatName), inChat(ChatName), onBoard(ChatName, note: String)
+    case inFolder(ChatName), inChat(ChatName), inCourse(ChatName), onBoard(ChatName, note: String)
     var isBoard: Bool { if case .onBoard = self { true } else { false } }
     var folder: String? { if case .inFolder(let it) = self { it.id } else { nil } }
+    var course: String? { if case .inCourse(let it) = self { it.id } else { nil } }
     var chat: String? { if case .inChat(let it) = self { it.id } else { nil } }
-    var title: String { switch self { case .inFolder(let it), .inChat(let it), .onBoard(let it, _): it.title } }
+    var title: String { switch self { case .inFolder(let it), .inChat(let it), .inCourse(let it), .onBoard(let it, _): it.title } }
 }
 
 private struct PlacePicker: View {
     let boards: [ChatName]
+    let courses: [ChatName]
     let folders: [ChatName]
     let chats: [ChatName]
     let pick: (Place?) -> Void
@@ -251,6 +274,7 @@ private struct PlacePicker: View {
             .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
         List {
             rows("Something to fix, on a project's board", boards) { board = $0 }
+            rows("A course's files", courses) { pick(.inCourse($0)) }
             rows("New chat in a folder", folders) { pick(.inFolder($0)) }
             rows("Add to a chat", chats) { pick(.inChat($0)) }
         }

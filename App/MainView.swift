@@ -217,6 +217,7 @@ struct MainView: View {
         case .settings: ServerPageView(title: "Settings", kept: .of(page, chats.home), ari: ari)
         case .dashboard: ServerPageView(title: "Dashboard", kept: .of(page, chats.home), ari: ari)
         case .studio: ServerPageView(title: "Studio", kept: .of(page, chats.home), ari: ari)
+        case .study: ServerPageView(title: "Study", kept: .of(page, chats.home), ari: ari)
         case .arrange: EmptyView()
         }
     }
@@ -298,7 +299,6 @@ struct MainView: View {
 
     private func works(_ item: BarItem) -> Bool {
         switch item {
-        case .study: !chats.failed
         case .translate: !talk.isOn && Self.translates   // a call has the microphone
         default: true
         }
@@ -311,9 +311,7 @@ struct MainView: View {
         case .desktop: ari.page = .desktop
         case .studio: ari.page = .studio
         case .translate: ari.page = .translate
-        case .study:
-            ari.page = nil
-            chats.study()
+        case .study: ari.page = .study
         case .settings: ari.page = .settings
         }
     }

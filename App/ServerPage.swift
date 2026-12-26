@@ -2,7 +2,7 @@ import AriKit
 import SwiftUI
 import WebKit
 
-/// The desktop, dashboard, settings or Studio, which the server draws. It's signed in with the phone's key, apart from the chats.
+/// The desktop, dashboard, settings, Studio or Study, which the server draws. It's signed in with the phone's key, apart from the chats.
 /// Taking control of the desktop needs Face ID, so a waiting request shows up right here.
 struct ServerPageView: View {
     let title: String
@@ -158,6 +158,7 @@ extension Ari.Page {
         case .dashboard: home.dashboard
         case .settings: home.settings
         case .studio: home.studio
+        case .study: home.study
         case .inbox, .arrange, .translate: nil
         }
     }
@@ -165,7 +166,7 @@ extension Ari.Page {
     /// The page that has this address, if any.
     static func at(_ url: URL, _ home: Home) -> Ari.Page? {
         guard url.scheme == "http" else { return nil }
-        return [Ari.Page.desktop, .dashboard, .settings, .studio].first { page in
+        return [Ari.Page.desktop, .dashboard, .settings, .studio, .study].first { page in
             page.url(home).map { $0.host == url.host && $0.port == url.port && $0.path == url.path } == true
         }
     }
@@ -188,7 +189,7 @@ final class KeptPage: NSObject, ObservableObject {
         guard !warmed else { return }
         warmed = true
         Task {
-            for page in [Ari.Page.desktop, .dashboard, .studio, .settings] {
+            for page in [Ari.Page.desktop, .dashboard, .studio, .settings, .study] {
                 try? await Task.sleep(for: .milliseconds(500))   // the chats come first
                 _ = of(page, home)
             }

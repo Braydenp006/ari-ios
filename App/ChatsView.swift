@@ -113,6 +113,7 @@ final class Chats: NSObject, ObservableObject {
         case "dashboard": Ari.shared.page = .dashboard
         case "settings": Ari.shared.page = .settings
         case "studio": Ari.shared.page = .studio
+        case "study": Ari.shared.page = .study
         case "inbox": Ari.shared.page = .inbox
         case "scan": if VNDocumentCameraViewController.isSupported { Ari.shared.scanning = true } else { Ari.shared.problem = "This phone can't scan documents." }
         default: break
@@ -160,7 +161,6 @@ final class Chats: NSObject, ObservableObject {
         (try? await web.callAsyncJavaScript("return window.ariLock.\(what)()", contentWorld: .page)) as? Bool == true
     }
 
-    func study() { web.load(URLRequest(url: home.study)) }
 
     func retry() {
         failed = false

@@ -147,8 +147,8 @@ public struct Home: Codable, Equatable, Sendable {
         request("preview/\(preview.id)/answer", ["version": version, "sha256": sha256, "answer": approved ? "approved" : "discarded"])
     }
 
-    /// The flash cards and quizzes, a page in Open WebUI (skills/role-tutor in the server's repo).
-    public var study: URL { chats.appendingPathComponent("artifacts/1d7cdeb3-30ff-4b25-bd82-dcbf505f4ffc") }
+    /// The courses, with their due dates and flash cards (study/ in the server's repo).
+    public var study: URL { URL(string: "http://\(host):\(port)/dashboard/study/")! }
 
     /// The Unlock button on a locked chat (webui/loader.js). There's no such page; it only tells the app to check your face.
     public func isUnlock(_ url: URL) -> Bool { url.scheme == "http" && url.host == host && url.port == 3000 && url.path == "/ari/unlock" }
@@ -187,6 +187,21 @@ public struct Home: Codable, Equatable, Sendable {
     public func circled(_ picture: Data, on project: String, note: String) -> URLRequest {
         var request = request("circled", ["project": project, "note": note, "picture": picture.base64EncodedString()])
         request.timeoutInterval = 60
+        return request
+    }
+
+    /// The courses in Study a file can go in.
+    public var everyCourse: URLRequest { request("dashboard/study/names") }
+
+    /// A file into a course. The server never replaces one that's there.
+    public func courseFile(_ data: Data?, name: String, in course: String) -> URLRequest {
+        var request = request("dashboard/studio/file")
+        var parts = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "id", value: course), URLQueryItem(name: "name", value: name)]
+        request.url = parts.url
+        request.httpMethod = "POST"
+        request.timeoutInterval = 60
+        request.httpBody = data
         return request
     }
 

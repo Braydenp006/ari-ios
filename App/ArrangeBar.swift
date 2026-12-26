@@ -7,7 +7,7 @@ extension BarItem {
         case .studio: "Studio"
         case .desktop: "Desktop"
         case .translate: "Translate a conversation"
-        case .study: "Study cards"
+        case .study: "Study"
         case .settings: "Settings"
         }
     }
@@ -17,7 +17,7 @@ extension BarItem {
         case .studio: "cube"
         case .desktop: "display"
         case .translate: "translate"
-        case .study: "rectangle.on.rectangle.angled"
+        case .study: "graduationcap"
         case .settings: "gearshape"
         }
     }
