@@ -35,7 +35,7 @@ struct TerminalScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SectionBar(title: "Terminal") {
+            SectionBar(title: "Terminal", solid: true) {
                 HStack(spacing: 8) {
                     Button { withAnimation(slide) { list = true } } label: { Image(systemName: "server.rack") }.accessibilityLabel("Your machines")
                     PopMenu(items: adding, edge: .top) { Image(systemName: "plus") }.accessibilityLabel("Add a file")
@@ -101,6 +101,10 @@ struct TerminalScreen: View {
         .onAppear {
             all.current?.wake()
             awake(true)
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))   // the page slides in first
+                if let tab = all.current, tab.state == .live, sheet == nil, !asking { tab.focus() }
+            }
         }
         .onDisappear { awake(false) }
         .onChange(of: all.current?.id) { awake(true) }

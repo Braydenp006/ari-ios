@@ -125,19 +125,27 @@ final class Outlines: UIView {
 struct ConsoleView: UIViewRepresentable {
     let console: Console
 
-    func makeUIView(context _: Context) -> UIView {
-        let box = UIView()
-        box.clipsToBounds = true
-        return box
-    }
+    func makeUIView(context _: Context) -> UIView { Box(console) }
+    func updateUIView(_ box: UIView, context _: Context) { box.backgroundColor = console.backgroundColor }
 
-    func updateUIView(_ box: UIView, context _: Context) {
-        box.backgroundColor = console.backgroundColor
-        guard console.superview !== box else { return }
-        box.subviews.forEach { $0.removeFromSuperview() }
-        console.clipsToBounds = false
-        console.frame = box.bounds.insetBy(dx: 10, dy: 0)
-        console.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        box.addSubview(console)
+    private final class Box: UIView {
+        private let console: Console
+
+        init(_ console: Console) {
+            self.console = console
+            super.init(frame: .zero)
+            clipsToBounds = true
+            console.clipsToBounds = false
+            addSubview(console)
+        }
+
+        @available(*, unavailable) required init?(coder _: NSCoder) { fatalError() }
+
+        /// It has no size at first, and a screen that's made to fit that never comes back.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let place = bounds.insetBy(dx: 10, dy: 0)
+            if console.superview === self, bounds.width > 40, bounds.height > 0, console.frame != place { console.frame = place }
+        }
     }
 }

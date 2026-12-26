@@ -13,11 +13,11 @@ struct AriApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if let home = ari.home {
-                    MainView(home: home).id(home.host)
-                } else {
-                    PairView()
-                }
+                #if DEBUG
+                if TryTerminal.wanted { TryTerminal() } else { first }
+                #else
+                first
+                #endif
             }
             .sizedText()
             .tint(.gold)
@@ -27,6 +27,10 @@ struct AriApp: App {
             }
             .onChange(of: ari.problem == nil && ari.offered == nil, initial: true) { _, quiet in OnTop.show(!quiet) }
         }
+    }
+
+    @ViewBuilder private var first: some View {
+        if let home = ari.home { MainView(home: home).id(home.host) } else { PairView() }
     }
 }
 

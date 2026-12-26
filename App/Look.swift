@@ -61,6 +61,7 @@ struct TopBar<Left: View, Right: View>: View {
 struct SectionBar<Extra: View>: View {
     let title: String
     var talks = true
+    var solid = false   // nothing slides away under it
     @ViewBuilder let extra: Extra
 
     var body: some View {
@@ -73,7 +74,9 @@ struct SectionBar<Extra: View>: View {
         .buttonStyle(.ledger(slim: true))
         .padding(.horizontal, 14)
         .frame(minHeight: 46)
-        .background { Rectangle().fill(.ultraThinMaterial).overlay(Color.ground.opacity(0.55)).ignoresSafeArea(edges: .top) }
+        .background {
+            if solid { Color.ground.ignoresSafeArea(edges: .top) } else { Rectangle().fill(.ultraThinMaterial).overlay(Color.ground.opacity(0.55)).ignoresSafeArea(edges: .top) }
+        }
     }
 }
 
