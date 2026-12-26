@@ -125,6 +125,9 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func sharesThings() throws {
     let home = try #require(Home(link: "ari://pair?host=192.168.2.9:8112&key=\(key)"))
+    let board = home.circled(Data([1, 2]), on: "p1", note: "too \"thin\"")
+    #expect(board.httpMethod == "POST" && board.url?.path == "/circled" && board.timeoutInterval == 60 && home.everyBoard.httpMethod == "GET")
+    #expect((try? JSONSerialization.jsonObject(with: board.httpBody!)) as? [String: String] == ["project": "p1", "note": "too \"thin\"", "picture": "AQI="])
     let link = home.share(Data("https://example.com".utf8))
     #expect(link.url?.absoluteString == "http://192.168.2.9:8112/share" && link.httpMethod == "POST" && link.httpBody == Data("https://example.com".utf8))
     #expect(home.share(Data([1]), name: "a b&c.pdf").url?.absoluteString == "http://192.168.2.9:8112/share?name=a%20b%26c.pdf")

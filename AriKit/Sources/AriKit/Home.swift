@@ -180,6 +180,16 @@ public struct Home: Codable, Equatable, Sendable {
     /// Every folder, each with its whole path.
     public var everyFolder: URLRequest { request("desktop/folders") }
 
+    /// The projects something circled can go on, the one changed last first.
+    public var everyBoard: URLRequest { request("circled") }
+
+    /// A screenshot with something circled, onto a project's board under "To fix". Nothing starts by itself.
+    public func circled(_ picture: Data, on project: String, note: String) -> URLRequest {
+        var request = request("circled", ["project": project, "note": note, "picture": picture.base64EncodedString()])
+        request.timeoutInterval = 60
+        return request
+    }
+
     /// Something shared from another app: a link or text, or a file with its name. A video has no data here and is uploaded from its file. With a chat, it's added there as a reference; with a folder, its own chat goes in there.
     public func share(_ data: Data?, name: String? = nil, to chat: String? = nil, in folder: String? = nil) -> URLRequest {
         var request = request("share")

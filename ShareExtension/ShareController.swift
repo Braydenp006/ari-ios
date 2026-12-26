@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// "Ari" in the share sheet: sends a link, some text, a picture, a PDF or a video to the server, which answers with a notification.
 /// It only shows a small banner at the top; the app you shared from stays visible behind it.
-/// For a few seconds the banner offers a folder for its chat, or adding it to a chat as a reference. Without a tap it's sent as usual.
+/// For a few seconds the banner offers a project's board (for a screenshot you circled something on), a folder for its chat, or adding it to a chat as a reference. Without a tap it's sent as usual.
 final class ShareController: UIViewController {
     private let message = UILabel()
     private let choose = UIButton(type: .system)
@@ -64,7 +64,9 @@ final class ShareController: UIViewController {
             }
             let found = try? await URLSession.shared.data(for: home.everyFolder).0   // an older server has none: then it's just the chats
             let folders = found.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
-            let picker = UIHostingController(rootView: PlacePicker(folders: folders, chats: chats) { [weak self] place in
+            let listed = isPicture ? try? await URLSession.shared.data(for: home.everyBoard).0 : nil
+            let boards = listed.flatMap { try? JSONDecoder().decode([ChatName].self, from: $0) } ?? []
+            let picker = UIHostingController(rootView: PlacePicker(boards: boards, folders: folders, chats: chats) { [weak self] place in
                 self?.dismiss(animated: true)
                 guard let place else {
                     self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
@@ -76,6 +78,10 @@ final class ShareController: UIViewController {
             picker.isModalInPresentation = true   // left with Cancel or a chat, so nothing is lost by a swipe
             present(picker, animated: true)
         }
+    }
+
+    private var isPicture: Bool {
+        (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }.contains { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
     }
 
     private func send(to place: Place? = nil, note: String? = nil) async {
@@ -92,13 +98,22 @@ final class ShareController: UIViewController {
                 guard let sent = try? await URLSession.shared.upload(for: home.share(nil, name: video.lastPathComponent, to: place?.chat, in: place?.folder), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
             } else {
-                guard let (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
-                guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
-                guard let sent = try? await URLSession.shared.data(for: home.share(data, name: name, to: place?.chat, in: place?.folder)) else { throw Problem(CallProblem.unreachable.text) }
-                answer = sent.1
+                guard var (data, name) = try await shared() else { throw Problem("Ari can't take that kind of thing yet.") }
+                if case .onBoard(let project, let note) = place {
+                    if !data.starts(with: [0x89, 0x50]) && !data.starts(with: [0xFF, 0xD8]) || data.count > 10_000_000 {   // a browser can't show an iPhone photo
+                        guard let picture = UIImage(data: data)?.jpegData(compressionQuality: 0.85) else { throw Problem("That picture couldn't be read.") }
+                        data = picture
+                    }
+                    guard let sent = try? await URLSession.shared.data(for: home.circled(data, on: project.id, note: note)) else { throw Problem(CallProblem.unreachable.text) }
+                    answer = sent.1
+                } else {
+                    guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send.") }
+                    guard let sent = try? await URLSession.shared.data(for: home.share(data, name: name, to: place?.chat, in: place?.folder)) else { throw Problem(CallProblem.unreachable.text) }
+                    answer = sent.1
+                }
             }
             guard (answer as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Ari's server didn't take it.") }
-            message.text = note ?? place.map { "Adding to \($0.title)" } ?? "Sent to Ari"
+            message.text = note ?? place.map { $0.isBoard ? "On \($0.title)'s board" : "Adding to \($0.title)" } ?? "Sent to Ari"
             UIAccessibility.post(notification: .announcement, argument: message.text)
             try? await Task.sleep(for: .milliseconds(note == nil ? 700 : 2500))
         } catch {
@@ -176,53 +191,79 @@ private final class Sent: NSObject, URLSessionTaskDelegate {
 }
 
 private enum Place {
-    case inFolder(ChatName), inChat(ChatName)
+    case inFolder(ChatName), inChat(ChatName), onBoard(ChatName, note: String)
+    var isBoard: Bool { if case .onBoard = self { true } else { false } }
     var folder: String? { if case .inFolder(let it) = self { it.id } else { nil } }
     var chat: String? { if case .inChat(let it) = self { it.id } else { nil } }
-    var title: String { switch self { case .inFolder(let it), .inChat(let it): it.title } }
+    var title: String { switch self { case .inFolder(let it), .inChat(let it), .onBoard(let it, _): it.title } }
 }
 
 private struct PlacePicker: View {
+    let boards: [ChatName]
     let folders: [ChatName]
     let chats: [ChatName]
     let pick: (Place?) -> Void
     @State private var words = ""
+    @State private var board: ChatName?
+    @State private var note = ""
+    @FocusState private var writing: Bool
     private let line = Color(red: 0.141, green: 0.212, blue: 0.180)
 
     var body: some View {
         VStack(spacing: 12) {   // the look is in App/Look.swift; iOS's own bar would make the button Liquid Glass
             HStack {
-                Text("Where should it go?").font(.system(.headline, design: .serif)).accessibilityAddTraits(.isHeader)
+                Text(board.map { "To fix on \($0.title)" } ?? "Where should it go?").font(.system(.headline, design: .serif)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Cancel") { pick(nil) }
+                Button(board == nil ? "Cancel" : "Back") { if board == nil { pick(nil) } else { board = nil } }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
             }
-            TextField("Search", text: $words)
-                .autocorrectionDisabled()
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
-            List {
-                rows("New chat in a folder", folders) { .inFolder($0) }
-                rows("Add to a chat", chats) { .inChat($0) }
+            if let board {
+                TextField("What should change?", text: $note, axis: .vertical)
+                    .lineLimit(3...8)
+                    .focused($writing)
+                    .padding(12)
+                    .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
+                    .onAppear { writing = true }
+                Button { pick(.onBoard(board, note: String(note.prefix(4000)))) } label: {
+                    Text("Put on the board").fontWeight(.semibold).foregroundStyle(Color(red: 0.09, green: 0.075, blue: 0.039)).frame(maxWidth: .infinity, minHeight: 48)
+                        .background(.tint, in: RoundedRectangle(cornerRadius: 10, style: .circular))
+                }
+                .buttonStyle(.plain)
+                Text("It waits under To fix. Nothing starts until you say so.").font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                places
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
         }
         .padding([.horizontal, .top])
         .background(Color(red: 0.051, green: 0.082, blue: 0.071))
         .tint(Color(red: 0.812, green: 0.722, blue: 0.486))
     }
 
-    @ViewBuilder private func rows(_ title: String, _ all: [ChatName], _ place: @escaping (ChatName) -> Place) -> some View {
+    @ViewBuilder private var places: some View {
+        TextField("Search", text: $words)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
+        List {
+            rows("Something to fix, on a project's board", boards) { board = $0 }
+            rows("New chat in a folder", folders) { pick(.inFolder($0)) }
+            rows("Add to a chat", chats) { pick(.inChat($0)) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder private func rows(_ title: String, _ all: [ChatName], _ tapped: @escaping (ChatName) -> Void) -> some View {
         let found = all.filter { words.isEmpty || $0.title.localizedCaseInsensitiveContains(words) }
         if !found.isEmpty {
             Section {
                 ForEach(found) { one in
-                    Button(one.title) { pick(place(one)) }.foregroundStyle(.primary).listRowBackground(Color(red: 0.051, green: 0.082, blue: 0.071)).listRowSeparatorTint(line)
+                    Button(one.title) { tapped(one) }.foregroundStyle(.primary).listRowBackground(Color(red: 0.051, green: 0.082, blue: 0.071)).listRowSeparatorTint(line)
                 }
             } header: {
                 Text(title).font(.system(.subheadline, design: .serif)).foregroundStyle(.tint)
