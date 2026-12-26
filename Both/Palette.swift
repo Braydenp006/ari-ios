@@ -9,8 +9,6 @@ extension Color {
     static let edge = Color(red: 0.016, green: 0.031, blue: 0.024)     // under a key or a card
     static let goldEdge = Color(red: 0.490, green: 0.408, blue: 0.220)
     static let gold = Color(red: 0.812, green: 0.722, blue: 0.486)
-    static let green = Color(red: 0.373, green: 0.682, blue: 0.533)      // Talk
-    static let greenEdge = Color(red: 0.184, green: 0.373, blue: 0.286)
     static let line = Color(red: 0.141, green: 0.212, blue: 0.180)
     static let ink = Color(red: 0.933, green: 0.953, blue: 0.933)
     static let dim = Color(red: 0.616, green: 0.702, blue: 0.659)

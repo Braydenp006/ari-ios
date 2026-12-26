@@ -11,9 +11,9 @@ extension Animation {
     static var ari: Animation { .spring(duration: 0.38, bounce: 0.06).speed(Pace.now) }
 }
 
-/// `main` is the one gold button, and `talk` the green one. All of them go down when you press them.
+/// `main` is the gold button. All of them go down when you press them.
 struct LedgerButton: ButtonStyle {
-    enum Kind { case main, plain, danger, talk }
+    enum Kind { case main, plain, danger }
 
     var kind = Kind.plain
     var wide = false
@@ -27,8 +27,8 @@ struct LedgerButton: ButtonStyle {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, slim ? 12 : 16)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 : 44)
-            .foregroundStyle(kind == .main || kind == .talk ? Color.onGold : kind == .danger ? .warning : .ink)
-            .key(kind == .main ? .gold : kind == .talk ? .green : .raise, edge: kind == .main ? .goldEdge : kind == .talk ? .greenEdge : .edge, down: configuration.isPressed)
+            .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
+            .key(kind == .main ? .gold : .raise, edge: kind == .main ? .goldEdge : .edge, down: configuration.isPressed)
             .contentShape(Rectangle().inset(by: slim ? -5 : 0))
             .opacity(enabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
@@ -83,7 +83,7 @@ struct TalkButton: View {
 
     var body: some View {
         Button { talk.open() } label: { Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: talk.isOn) }
-            .buttonStyle(.ledger(.talk, slim: true))
+            .buttonStyle(.ledger(.main, slim: true))
             .accessibilityLabel(talk.isOn ? "Talking with Ari" : "Talk")
     }
 }
