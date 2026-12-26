@@ -132,7 +132,7 @@ final class Terminals: ObservableObject {
     func ask(_ words: String, shown: String?, in tab: TerminalTab) async -> Bool {
         guard let home = Ari.shared.home else { return false }
         let shown = shown ?? (tab.shares || prefs.sees == "last" ? tab.console.last(100) : "")
-        let request = home.askTerminal(words, shown: TerminalText.tail(shown), on: tab.machine?.name ?? "phone", system: tab.isRemote ? "" : "The Ari app's own shell on an iPhone: ls, grep, sed, awk, curl, tar, python3 and pip, no sudo and no packages")
+        let request = home.askTerminal(words, shown: TerminalText.tail(shown), on: tab.machine?.name ?? "phone", system: tab.isRemote ? "" : "The Ari app's own shell on an iPhone: ls, grep, sed, awk, tar, python3 and pip, no sudo and no packages")
         guard let got: TerminalAnswer = await Ari.shared.fetch(request) else {
             say(Ari.shared.offline ?? "Ari didn't answer. Try again.")
             return false

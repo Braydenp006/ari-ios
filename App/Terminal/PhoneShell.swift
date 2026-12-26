@@ -36,7 +36,7 @@ final class PhoneShell {
         joinMainThread = false
         numPythonInterpreters = 1   // more would each need a copy of Python
         for name in ["python3", "python", "pip", "pip3"] { replaceCommand(name, "ari_python", true) }   // App/Terminal/Python.swift
-        if let certificates = Bundle.main.path(forResource: "cacert", ofType: "pem") { for name in ["SSL_CERT_FILE", "CURL_CA_BUNDLE"] { setenv(name, certificates, 1) } }
+        if let certificates = Bundle.main.path(forResource: "cacert", ofType: "pem") { setenv("SSL_CERT_FILE", certificates, 1) }
         setenv("TERM", "xterm-256color", 1)
         return Set((commandsAsArray() as? [String]) ?? []).union(own.keys)
     }()

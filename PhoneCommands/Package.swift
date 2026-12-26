@@ -1,11 +1,11 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-// ls, grep, curl and the rest for the terminal on the phone itself, from ios_system (BSD-3-Clause). Its newest release, 3.0.7, came without files.
+// ls, grep, tar and the rest for the terminal on the phone itself, from ios_system (BSD-3-Clause). Its newest release, 3.0.7, came without files.
+// Without its curl: that needs OpenSSL and libssh2 frameworks beside it, and Apple refuses the app when they're missing.
 // Apart from AriKit, because these only exist for Apple's systems.
 let commands = [
     ("awk", "675d3b2e3b5ba60ae1a727528b2cf5e11eda262d404c1e9708dc7e061898df86"),
-    ("curl_ios", "f9a74e005115aad3b51dd8daa2fb4727eb8425018805d7dd2973e598af65f968"),
     ("files", "5db63958f686cc79f107bafd0d50feff32fb2b64d0dd976478c5dd405f7600b0"),
     ("ios_system", "c9c6dc4cde45cc271ccc8bd0553ce4d3149eced1f0ee3d9e0ce01885d93526e6"),
     ("shell", "89da3b8bd7f83e42a2311aeac54c38acc7a2f9c2fc0d0d27f75897b393cdfec2"),
