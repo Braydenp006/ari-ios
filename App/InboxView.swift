@@ -35,17 +35,15 @@ struct InboxView: View {
         .background(Color.ground)
     }
 
+    private var ways: [PopItem] {
+        func way(_ name: String, _ value: String) -> PopItem { PopItem(name: name, on: sorting == value) { sorting = value } }
+        return [way("Newest first", Sorting.newest), way("By category", Sorting.category)] + kinds.map { kind in way("\(kind.name) (\(ari.notices.filter { $0.about == kind }.count))", kind.rawValue) }
+    }
+
     private var sorter: some View {
-        Menu {
-            Picker("Sort", selection: $sorting) {
-                Text("Newest first").tag(Sorting.newest)
-                Text("By category").tag(Sorting.category)
-                ForEach(kinds, id: \.self) { kind in Text("\(kind.name) (\(ari.notices.filter { $0.about == kind }.count))").tag(kind.rawValue) }
-            }
-        } label: {
+        PopMenu(items: ways, edge: .top) {
             Label(only?.name ?? (sorting == Sorting.category ? "By category" : "Newest"), systemImage: "line.3.horizontal.decrease")
         }
-        .menuStyle(.button)
         .accessibilityLabel("Sort messages")
     }
 

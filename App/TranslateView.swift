@@ -270,12 +270,9 @@ struct TranslateView: View {
                 .onChange(of: interpreter.heard) { scroll.scrollTo("heard", anchor: .bottom) }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     SectionBar(title: "Translate", talks: false) {
-                        Menu {
-                            Picker("Their language", selection: $theirs) { ForEach(interpreter.languages, id: \.self) { Text(Interpreter.name($0)).tag($0) } }
-                        } label: {
+                        PopMenu(items: interpreter.languages.map { language in PopItem(name: Interpreter.name(language), on: theirs == language) { theirs = language } }, edge: .top) {
                             Label(Interpreter.name(theirs), systemImage: "globe")
                         }
-                        .menuStyle(.button)
                         .disabled(interpreter.isOn)
                         .accessibilityLabel("Their language: \(Interpreter.name(theirs))")
                     }

@@ -9,6 +9,11 @@ packages:
   LiveKit:
     url: https://github.com/livekit/client-sdk-swift
     exactVersion: 2.21.0
+  SwiftTerm:   # draws the terminal
+    url: https://github.com/migueldeicaza/SwiftTerm
+    exactVersion: 1.99.6
+  PhoneCommands:
+    path: PhoneCommands
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -18,18 +23,42 @@ targets:
   Ari:
     type: application
     platform: iOS
-    sources: [App, Shared, Both]
+    sources:
+      - path: App
+        excludes: [ShellHelp]
+      - path: App/ShellHelp   # what the terminal's commands and Python read
+        buildPhase: resources
+      - Shared
+      - Both
     dependencies:
       - target: AriNotice
       - target: AriShare
       - target: AriWidget
       - package: AriKit
+      - package: AriKit
+        product: AriSSH
       - package: LiveKit
+      - package: SwiftTerm
+      - package: PhoneCommands
+        products: [awk, curl_ios, files, ios_system, shell, tar, text]
+      - framework: Python.xcframework   # tools/get_python.sh puts it here
+        embed: true
+    postBuildScripts:   # iOS only loads code that sits in a framework of its own, so Python's parts are repacked by its own script
+      - name: Python's standard library
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ] || export EXPANDED_CODE_SIGN_IDENTITY=-   # a build that only checks isn't signed
+          source "$PROJECT_DIR/Python.xcframework/build/utils.sh"
+          install_python Python.xcframework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.braydenp.ari
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: false   # Python's script writes into the app
+        LD_EXPORT_GLOBAL_SYMBOLS: true         # the terminal finds python3 by its name (App/Terminal/Python.swift)
+        STRIP_STYLE: non-global
     entitlements:
       path: App/Ari.entitlements
       properties:
@@ -53,6 +82,8 @@ targets:
           - {UIApplicationShortcutItemType: inbox, UIApplicationShortcutItemTitle: Inbox, UIApplicationShortcutItemIconSymbolName: tray}
         UIBackgroundModes: [audio, voip, screen-capture]   # voip: Ari can ring this phone. screen-capture: it keeps seeing the screen in other apps, once you share it
         NSSupportsLiveActivities: true
+        UIFileSharingEnabled: true             # the terminal's folder, in Files under "On My iPhone"
+        LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
         NSMicrophoneUsageDescription: Ari listens to you while you talk, and to both of you when translating.
@@ -63,11 +94,11 @@ targets:
         NSRemindersFullAccessUsageDescription: Adds a reminder when you ask Ari for one. iOS has no smaller permission; Ari never reads your reminders.
         NSAlarmKitUsageDescription: Sets an alarm when you ask Ari for one.
         NSPhotoLibraryAddUsageDescription: Saves pictures Ari makes to your photos.
-        NSFaceIDUsageDescription: Confirms it's you before Ari does something risky.
+        NSFaceIDUsageDescription: Confirms it's you before Ari does something risky, or the terminal uses this phone's SSH key.
         NSLocalNetworkUsageDescription: Ari's server is on your home network.
         # Ari's server has no certificate. The app only accepts private addresses (AriKit/Home.swift), reached over WireGuard or at home.
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
-        ITSAppUsesNonExemptEncryption: false   # only standard encryption: WebRTC's and iOS's own
+        ITSAppUsesNonExemptEncryption: false   # only standard encryption: WebRTC's, SSH's and iOS's own
   AriWidget:   # the Talk button outside the app, the widget that has Ari call you, and agents on the Lock Screen
     type: app-extension
     platform: iOS

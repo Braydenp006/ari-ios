@@ -193,15 +193,23 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.pinned == [.studio, .desktop, .settings] && bar.rest == [.translate, .study] && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.pin(.study)   // full
+    #expect(bar.bar == [.studio, .terminal, .desktop, .settings] && bar.more == [.translate] && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.move(.study, to: .bar)   // full
     #expect(bar == BarLayout())
-    bar.unpin(.studio)
-    bar.pin(.study)
-    #expect(bar.rawValue == "desktop settings study|studio translate")
-    #expect(BarLayout(rawValue: "|").rest == BarItem.allCases && BarLayout(rawValue: "").pinned.isEmpty)
-    let odd = BarLayout(rawValue: "mark translate translate inbox study desktop settings|translate")   // never loses one, never shows one twice, and "mark" was a button once
-    #expect(odd.pinned == [.translate, .study, .desktop] && odd.rest == [.settings, .studio])
+    bar.move(.studio, to: .more)
+    bar.move(.library, to: .bar)
+    #expect(bar.rawValue == "terminal desktop settings library|translate studio|inbox dashboard study scheduled notes archive")
+    bar.order(.more, [.studio, .translate])
+    bar.order(.more, [.studio, .study])   // nothing gets lost or doubled
+    #expect(bar.more == [.studio, .translate])
+    // what build 23 kept: the terminal comes on the bar, and Study is only in the list
+    #expect(BarLayout(rawValue: "studio desktop settings|translate study") == BarLayout())
+    let own = BarLayout(rawValue: "desktop study|settings studio translate")
+    #expect(own.bar == [.desktop, .terminal, .study] && own.more == [.settings, .studio, .translate])
+    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d"] {
+        let all = BarLayout.Place.allCases.flatMap { BarLayout(rawValue: odd)[$0] }
+        #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && BarLayout(rawValue: odd).bar.count <= BarLayout.most, "\(odd)")
+    }
 }
 
 @Test func ownChatScreen() throws {
@@ -222,4 +230,12 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let got = try JSONDecoder().decode(Commits.self, from: Data(#"{"days": [{"date": "2026-12-24", "count": 1}, {"date": "2026-12-25", "count": 16}], "today": 16, "week": 17, "year": 753, "streak": 2}"#.utf8))
     #expect(got.weeks(2) == [[0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 4]] && got.today == 16)
     #expect(Commits(days: (0 ..< 30).map { Commits.Day(date: "", count: $0) }, today: 0, week: 0, streak: 0).weeks(2).flatMap { $0 }.count == 14)
+}
+
+@Test func aCommandFromAChat() {
+    guard case .command(let command)? = Errand("command/NAS/sudo%20systemctl%20restart%20nginx/Restarts%20it.") else { Issue.record("not a command"); return }
+    #expect(command.on == "NAS" && command.command == "sudo systemctl restart nginx" && command.about == "Restarts it.")
+    #expect(Errand("command//ls%0Arm%20x/Lists") == nil && Errand("command/a/%E2%80%AEls/x") == nil)
+    let answer = try? JSONDecoder().decode(TerminalAnswer.self, from: Data(#"{"say":"Look.","command":{"command":"ls\nrm x"}}"#.utf8))
+    #expect(answer?.say == "Look." && answer?.command == nil)
 }

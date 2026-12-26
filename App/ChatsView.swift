@@ -21,8 +21,10 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
     @Published private(set) var own = false        // Ari's own chat screen, which has a Talk button. Open WebUI doesn't
-    @Published private(set) var fills = UserDefaults.standard.bool(forKey: "ownChats")        // it reaches to the bottom of the screen, and the app's bar floats in front
+    @Published private(set) var fills = UserDefaults.standard.bool(forKey: "ownChats")        // it has the whole screen, under the clock too, and the app's bar floats in front
+    @Published private(set) var inside = ""        // which of its own pages is open, such as "library"
     let list = ListEdge()
+    private var listed: [String] = []
     private var foot = 0.0
     private var pages = 0   // how many it has loaded
     private var direct = UserDefaults.standard.bool(forKey: "ownChats")   // it was the last one here, so go there without loading Open WebUI first
@@ -105,16 +107,14 @@ final class Chats: NSObject, ObservableObject {
             resize()
             talking(Talk.shared.isOn)
             waiting(Ari.shared.approvals.count)
+            listing(listed)
         }
+        if let page = said["inside"] as? String, inside != page { inside = page }
         if let edge = (said["list"] as? NSNumber)?.doubleValue, let shade = (said["shade"] as? NSNumber)?.doubleValue, let ms = (said["ms"] as? NSNumber)?.doubleValue { list.move(to: edge, shade: shade, over: ms / 1000) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         switch said["open"] as? String {
         case "talk": Talk.shared.open(in: open)
-        case "dashboard": Ari.shared.page = .dashboard
-        case "settings": Ari.shared.page = .settings
-        case "studio": Ari.shared.page = .studio
-        case "study": Ari.shared.page = .study
-        case "inbox": Ari.shared.page = .inbox
+        case let name? where Ari.Page(rawValue: name)?.isSheet == false: Ari.shared.page = Ari.Page(rawValue: name)
         case "scan": if VNDocumentCameraViewController.isSupported { Ari.shared.scanning = true } else { Ari.shared.problem = "This phone can't scan documents." }
         default: break
         }
@@ -143,13 +143,20 @@ final class Chats: NSObject, ObservableObject {
     func edge() {
         guard own else { return }
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        if let top = window?.safeAreaInsets.top, top > 0 { web.evaluateJavaScript("window.ariClock?.(\(Int(top.rounded())))") }   // none sideways, and the page knows that
         web.evaluateJavaScript("window.ariFoot?.(\(Int((foot + (window?.safeAreaInsets.bottom ?? 34)).rounded())))")
     }
 
     /// How many requests need a yes, for the Inbox icon in the list.
     func waiting(_ count: Int) { if own { web.evaluateJavaScript("window.ariWaiting?.(\(count))") } }
 
-    /// "webui", which Settings has a button for.
+    /// Which buttons its list has. The others are on the bar or under More.
+    func listing(_ items: [String]) {
+        listed = items
+        if own { web.evaluateJavaScript("window.ariList?.(\(items))") }   // only names from BarItem, so it's JavaScript too
+    }
+
+    /// "webui", which Settings has a button for, or one of its own pages.
     func window(_ name: String) {
         guard name.allSatisfy({ $0.isLetter || $0 == "-" }) else { return }
         if own { web.evaluateJavaScript("window.ariShow?.('\(name)')") } else { web.load(URLRequest(url: URL(string: home.ownChats.absoluteString + "#" + name)!)) }
@@ -211,7 +218,7 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
     func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
-    func webView(_: WKWebView, didCommit _: WKNavigation!) { (sidebar, own, pages) = (false, false, pages + 1) }   // not when it starts: a download starts too, and leaves the page where it is
+    func webView(_: WKWebView, didCommit _: WKNavigation!) { (sidebar, own, pages, inside) = (false, false, pages + 1, "") }   // not when it starts: a download starts too, and leaves the page where it is
 
     func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
         covered = false

@@ -6,3 +6,5 @@ build/
 *.p8
 .env*
 .handoff/
+Python.xcframework/
+App/ShellHelp/cacert.pem

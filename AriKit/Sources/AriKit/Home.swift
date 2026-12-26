@@ -96,9 +96,9 @@ public struct Home: Codable, Equatable, Sendable {
 
     public func register(faceKey: Data) -> URLRequest { request("device", ["face": faceKey.base64EncodedString()]) }
 
-    /// Also says what this version of the app can do: show messages, and add reminders and alarms.
+    /// Also says what this version of the app can do: show messages, add reminders and alarms, and hold a command in its terminal.
     public func register(pushToken: Data) -> URLRequest {
-        request("device", ["push": Self.hex(pushToken), "notices": true, "reminders": true])
+        request("device", ["push": Self.hex(pushToken), "notices": true, "reminders": true, "commands": true])
     }
 
     /// Apple's address for ringing this phone.
@@ -176,6 +176,16 @@ public struct Home: Codable, Equatable, Sendable {
 
     /// Every chat's name, for picking one.
     public var everyChat: URLRequest { request("desktop/chats") }
+
+    /// What's set under Settings > Terminal.
+    public var terminalPrefs: URLRequest { request("terminal/settings") }
+
+    /// Your words, and only what you chose to show. The answer has words, a command, or both.
+    public func askTerminal(_ words: String, shown: String, on: String, system: String) -> URLRequest {
+        var request = request("terminal/ask", ["words": words, "shown": shown, "on": on, "system": system])
+        request.timeoutInterval = 60
+        return request
+    }
 
     /// Every folder, each with its whole path.
     public var everyFolder: URLRequest { request("desktop/folders") }
@@ -314,6 +324,7 @@ public enum Errand: Equatable, Sendable {
     case text(to: String, message: String)
     case remind(String, at: Date?)
     case alarm(String, at: Date)
+    case command(ProposedCommand)   // for the terminal, where you see it before it runs
 
     /// What Apple's push says instead of the real thing.
     public static let push = "errand"
@@ -332,6 +343,8 @@ public enum Errand: Equatable, Sendable {
             self = .remind(text, at: Self.time(parts[1]))
         } else if parts.count == 3, let text = parts[2].removingPercentEncoding, parts[0] == "alarm", let time = Self.time(parts[1]) {
             self = .alarm(text, at: time)
+        } else if parts.count == 4, parts[0] == "command", let on = parts[1].removingPercentEncoding, let line = parts[2].removingPercentEncoding, let about = parts[3].removingPercentEncoding, let command = ProposedCommand(command: line, about: about, on: on) {
+            self = .command(command)
         } else {
             return nil
         }
@@ -342,6 +355,18 @@ public enum Errand: Equatable, Sendable {
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd'T'HH:mm"
         return format.date(from: text)
+    }
+}
+
+public struct TerminalAnswer: Decodable, Equatable, Sendable {
+    public let say: String
+    public let command: ProposedCommand?
+
+    enum CodingKeys: CodingKey { case say, command }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        say = try c.decode(String.self, forKey: .say)
+        command = try? c.decodeIfPresent(ProposedCommand.self, forKey: .command)   // one that hides something is left out
     }
 }
 

@@ -164,7 +164,7 @@ extension Ari.Page {
         case .settings: home.settings
         case .studio: home.studio
         case .study: home.study
-        case .inbox, .arrange, .translate: nil
+        case .inbox, .arrange, .translate, .terminal: nil
         }
     }
 

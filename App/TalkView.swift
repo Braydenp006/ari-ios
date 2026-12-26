@@ -13,6 +13,16 @@ struct TalkView: View {
         _size = State(initialValue: talk.big ? .large : .medium)
     }
 
+    private var showing: [PopItem] {
+        let there = UIImagePickerController.isSourceTypeAvailable(.camera)
+        var some = [
+            PopItem(name: "Live camera", image: "video", enabled: there) { size = .large; Task { await talk.film(true) } },
+            PopItem(name: "Take a photo", image: "camera", enabled: there) { camera = true },
+        ]
+        if #available(iOS 27.0, *) { some.append(PopItem(name: "This phone's screen", image: "rectangle.on.rectangle") { Task { await talk.share(true) } }) }
+        return some
+    }
+
     var body: some View {
         VStack(spacing: 16) {
             if let film = talk.filming {
@@ -66,17 +76,7 @@ struct TalkView: View {
                     } else if talk.sharing {
                         Button("Stop sharing") { Task { await talk.share(false) } }.buttonStyle(.ledger(.main, wide: true))
                     } else {
-                        Menu("Show") {
-                            Group {
-                                Button { size = .large; Task { await talk.film(true) } } label: { Label("Live camera", systemImage: "video") }
-                                Button { camera = true } label: { Label("Take a photo", systemImage: "camera") }
-                            }
-                            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                            if #available(iOS 27.0, *) {
-                                Button { Task { await talk.share(true) } } label: { Label("This phone's screen", systemImage: "rectangle.on.rectangle") }
-                            }
-                        }
-                        .menuStyle(.button)
+                        PopMenu(items: showing) { Text("Show") }
                         .buttonStyle(.ledger(wide: true))
                         .disabled(talk.state != .live)
                     }

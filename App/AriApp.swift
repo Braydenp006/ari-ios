@@ -25,17 +25,44 @@ struct AriApp: App {
             .onOpenURL { link in
                 if let chat = Home.chat(inLink: link) { ari.open(chat) } else if link.host == "inbox" { ari.open("") } else { ari.offered = Home(link: link.absoluteString) }
             }
-            .alert("Pair with Ari?", isPresented: Binding(get: { ari.offered != nil }, set: { if !$0 { ari.offered = nil } }), presenting: ari.offered) { new in
-                Button("Pair") { Task { await ari.pair(new) } }
-                Button("Cancel", role: .cancel) {}
-            } message: { new in
-                Text("Ari will use the server at \(new.host). Only continue if you just asked for this on your own server.")
+            .onChange(of: ari.problem == nil && ari.offered == nil, initial: true) { _, quiet in OnTop.show(!quiet) }
+        }
+    }
+}
+
+/// Messages and questions lie over everything, also over a sheet, so they have a window of their own.
+@MainActor
+private enum OnTop {
+    private static var window: UIWindow?
+
+    static func show(_ on: Bool) {
+        guard on else { window?.isHidden = true; window = nil; return }
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState != .background }) else { return }
+        let new = UIWindow(windowScene: scene), page = UIHostingController(rootView: Message(ari: .shared))
+        page.view.backgroundColor = .clear
+        new.windowLevel = .alert
+        new.rootViewController = page
+        new.isHidden = false
+        window = new
+        UIAccessibility.post(notification: .screenChanged, argument: page.view)
+    }
+
+    private struct Message: View {
+        @ObservedObject var ari: Ari
+
+        var body: some View {
+            Group {
+                if let new = ari.offered {
+                    Asking(title: "Pair with Ari?", words: "Ari will use the server at \(new.host). Only continue if you just asked for this on your own server.") {
+                        Button("Cancel") { ari.offered = nil }.buttonStyle(.ledger(wide: true))
+                        Button("Pair") { ari.offered = nil; Task { await ari.pair(new) } }.buttonStyle(.ledger(.main, wide: true))
+                    }
+                } else if let problem = ari.problem {
+                    Asking(title: "Ari", words: problem) { Button("OK") { ari.problem = nil }.buttonStyle(.ledger(.main, wide: true)) }
+                }
             }
-            .alert("Ari", isPresented: Binding(get: { ari.problem != nil }, set: { if !$0 { ari.problem = nil } })) {
-                Button("OK") {}
-            } message: {
-                Text(ari.problem ?? "")
-            }
+            .sizedText()
+            .preferredColorScheme(.dark)
         }
     }
 }
@@ -43,7 +70,7 @@ struct AriApp: App {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, studio, study
+    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, studio, study, terminal
 
         /// This one comes up from below for a moment. The others slide in, and the bar stays.
         var isSheet: Bool { self == .arrange }
@@ -127,6 +154,10 @@ final class Ari: ObservableObject {
             guard await add({ try await Later.remind(text, at: time) }) else { return }
         case .alarm(let label, let time):
             guard await add({ try await Later.alarm(label, at: time) }) else { return }
+        case .command(let command):
+            (preview, page) = (nil, .terminal)
+            Talk.shared.showing = false
+            Terminals.shared.propose(command)
         }
         await clear([notice])
     }

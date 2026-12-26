@@ -5,7 +5,7 @@ name: App
 on:
   push:
     branches: [main]
-    paths: ["App/**", "Shared/**", "Both/**", "WidgetExtension/**", "NoticeExtension/**", "ShareExtension/**", "AriKit/**", "tools/**", "project.yml", ".github/workflows/app.yml"]
+    paths: ["App/**", "Shared/**", "Both/**", "WidgetExtension/**", "NoticeExtension/**", "ShareExtension/**", "AriKit/**", "PhoneCommands/**", "tools/**", "project.yml", ".github/workflows/app.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Python for the terminal
+        run: bash tools/get_python.sh
       - name: Xcode 27 or newer
         run: |
           xcode=$(ls -d /Applications/Xcode_2[7-9]*.app | grep -iv beta | sort -V | tail -1)

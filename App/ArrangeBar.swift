@@ -9,6 +9,13 @@ extension BarItem {
         case .translate: "Translate a conversation"
         case .study: "Study"
         case .settings: "Settings"
+        case .terminal: "Terminal"
+        case .inbox: "Inbox"
+        case .dashboard: "Dashboard"
+        case .scheduled: "Scheduled"
+        case .library: "Library"
+        case .notes: "Notes"
+        case .archive: "Archived chats"
         }
     }
 
@@ -19,39 +26,50 @@ extension BarItem {
         case .translate: "translate"
         case .study: "graduationcap"
         case .settings: "gearshape"
+        case .terminal: "terminal"
+        case .inbox: "tray"
+        case .dashboard: "gauge.with.dots.needle.33percent"
+        case .scheduled: "clock"
+        case .library: "books.vertical"
+        case .notes: "note.text"
+        case .archive: "archivebox"
         }
     }
+
+    /// Pages of the chat screen itself. The others are screens of the app.
+    var isInChats: Bool { [.scheduled, .library, .notes, .archive].contains(self) }
 }
 
-/// Which buttons are on the bar beside Chat, in what order, and which are under More.
+extension BarLayout.Place {
+    var name: String { switch self { case .bar: "On the bar"; case .more: "Under More"; case .list: "In the list of chats" } }
+    var image: String { switch self { case .bar: "dock.rectangle"; case .more: "ellipsis.circle"; case .list: "sidebar.left" } }
+}
+
+/// Where each screen's button is: on the bar beside Chat, under More, or in the list of chats. Never in two of them.
 struct ArrangeBar: View {
     let close: () -> Void
     @AppStorage("bar2") private var layout = BarLayout()
 
-    private var full: Bool { layout.pinned.count >= BarLayout.most }
-
     var body: some View {
         VStack(spacing: 0) {
             TopBar(title: "Arrange the bar") {
-                Button("Reset") { layout = BarLayout() }.disabled(layout == BarLayout())
+                Button("Reset") { withAnimation { layout = BarLayout() } }.disabled(layout == BarLayout())
             } right: {
                 Button("Done", action: close)
             }
             List {
-                Section {
-                    ForEach(layout.pinned, id: \.self) { item in
-                        row(item, "minus.circle", "Move \(item.name) under More") { layout.unpin(item) }
+                ForEach(BarLayout.Place.allCases, id: \.self) { place in
+                    Section {
+                        ForEach(layout[place], id: \.self) { row($0, in: place) }
+                            .onMove { from, to in
+                                var items = layout[place]
+                                items.move(fromOffsets: from, toOffset: to)
+                                layout.order(place, items)
+                            }
+                    } header: { Text(place.name).font(.heading) } footer: {
+                        if place == .bar { Text(layout.full ? "That's as many as fit. Move one away to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim) }
                     }
-                    .onMove { layout.pinned.move(fromOffsets: $0, toOffset: $1) }
-                } header: { Text("On the bar").font(.heading) } footer: {
-                    Text(full ? "That's as many as fit. Move one under More to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim)
                 }
-                Section {
-                    ForEach(layout.rest, id: \.self) { item in
-                        row(item, "plus.circle", "Put \(item.name) on the bar") { layout.pin(item) }.disabled(full)
-                    }
-                    .onMove { layout.rest.move(fromOffsets: $0, toOffset: $1) }
-                } header: { Text("Under More").font(.heading) }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -59,13 +77,15 @@ struct ArrangeBar: View {
         .background(Color.ground)
     }
 
-    private func row(_ item: BarItem, _ image: String, _ does: String, _ move: @escaping () -> Void) -> some View {
+    private func row(_ item: BarItem, in place: BarLayout.Place) -> some View {
         HStack {
             Label(item.name, systemImage: item.image)
             Spacer()
-            Button { withAnimation { move() } } label: { Image(systemName: image).font(.title3).frame(width: 44, height: 44) }
+            PopMenu(items: BarLayout.Place.allCases.filter { $0 != place }.map { to in
+                PopItem(name: to.name, image: to.image, enabled: to != .bar || !layout.full) { withAnimation { layout.move(item, to: to) } }
+            }, edge: .trailing) { Image(systemName: "arrow.up.arrow.down").font(.callout).foregroundStyle(Color.dim).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(does)
+                .accessibilityLabel("Move \(item.name)")
         }
         .listRowBackground(Color.ground)
         .listRowSeparatorTint(.line)
