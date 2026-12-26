@@ -22,14 +22,16 @@ enum Snake {
         return true
     }()
 
+    private static func say(_ text: String, _ to: Int32) { _ = Array(text.utf8).withUnsafeBytes { write(to, $0.baseAddress, $0.count) } }
+
     static func run(_ words: [String], input: Int32, output: Int32, wrong: Int32, tty: Bool) -> Int32 {
         guard turn.try() else {
-            dprintf(wrong, "Python is already running in another tab.\n")
+            say("Python is already running in another tab.\n", wrong)
             return 1
         }
         defer { turn.unlock() }
         guard ready, let job = try? JSONSerialization.data(withJSONObject: ["words": words, "in": input, "out": output, "err": wrong, "tty": tty, "cwd": FileManager.default.currentDirectoryPath, "site": packages] as [String: Any]) else {
-            dprintf(wrong, "Python didn't start.\n")
+            say("Python didn't start.\n", wrong)
             return 1
         }
         state.withLock { running = true }
