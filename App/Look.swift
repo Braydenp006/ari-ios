@@ -65,7 +65,7 @@ struct SectionBar<Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: title).font(.system(.title3, design: .serif).weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            Text(verbatim: title).font(.system(.title2, design: .serif).weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             extra.fixedSize()
             if talks { TalkButton() }
