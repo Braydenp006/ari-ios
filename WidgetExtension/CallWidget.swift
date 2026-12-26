@@ -104,7 +104,8 @@ private struct CallView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
+            HStack(spacing: 7) {
+                Nugget().stroke(Color.gold, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)).frame(width: 26, height: 23).accessibilityHidden(true)
                 Text("Ari").font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(Color.ink)
                 Spacer(minLength: 0)
                 if let waiting = now.waiting, waiting > 0 {
@@ -130,5 +131,21 @@ private struct CallView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(Color.side, for: .widget)
+    }
+}
+
+/// Ari's logo. The corners are the app icon's, in its pixels.
+private struct Nugget: Shape {
+    private static let lines: [[(CGFloat, CGFloat)]] = [
+        [(512, 204), (704, 321), (849, 597), (801, 748), (701, 806), (326, 806), (223, 748), (174, 605), (298, 366), (512, 204)],
+        [(518, 328), (671, 474), (616, 638), (404, 667), (344, 532), (518, 328)],
+        [(512, 204), (518, 328)], [(704, 321), (671, 474)], [(849, 597), (671, 474)], [(701, 806), (616, 638)], [(326, 806), (404, 667)], [(174, 605), (344, 532)], [(298, 366), (344, 532)],
+    ]
+
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width / 675, rect.height / 602)
+        return Path { path in
+            for line in Self.lines { path.addLines(line.map { CGPoint(x: rect.midX + ($0.0 - 511.5) * scale, y: rect.midY + ($0.1 - 505) * scale) }) }
+        }
     }
 }
