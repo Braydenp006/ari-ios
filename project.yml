@@ -51,13 +51,14 @@ targets:
           - {UIApplicationShortcutItemType: talk, UIApplicationShortcutItemTitle: Talk, UIApplicationShortcutItemIconSymbolName: waveform}
           - {UIApplicationShortcutItemType: scan, UIApplicationShortcutItemTitle: Scan a document, UIApplicationShortcutItemIconSymbolName: doc.viewfinder}
           - {UIApplicationShortcutItemType: inbox, UIApplicationShortcutItemTitle: Inbox, UIApplicationShortcutItemIconSymbolName: tray}
-        UIBackgroundModes: [audio, voip]   # voip: Ari can ring this phone
+        UIBackgroundModes: [audio, voip, screen-capture]   # voip: Ari can ring this phone. screen-capture: it keeps seeing the screen in other apps, once you share it
         NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocationWhenInUseUsageDescription: Ari uses where you are when you ask about something nearby.
         NSMicrophoneUsageDescription: Ari listens to you while you talk, and to both of you when translating.
         NSContactsUsageDescription: Finds the number when you ask Ari to text someone. Your contacts stay on this phone.
         NSCameraUsageDescription: Used when you take a photo, scan a document, or show Ari something live while talking.
+        NSScreenCaptureUsageDescription: Shows Ari your screen while you talk, when you turn that on.
         NSSpeechRecognitionUsageDescription: Turns what's said into text when you translate a conversation.
         NSRemindersFullAccessUsageDescription: Adds a reminder when you ask Ari for one. iOS has no smaller permission; Ari never reads your reminders.
         NSAlarmKitUsageDescription: Sets an alarm when you ask Ari for one.

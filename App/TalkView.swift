@@ -27,6 +27,7 @@ struct TalkView: View {
             } else {
                 Wave(talk: talk).frame(height: 90).padding(.top, 28)
             }
+            if talk.sharing { Label("Ari sees your screen, in other apps too", systemImage: "rectangle.on.rectangle").font(.footnote).foregroundStyle(Color.gold) }
             Text(status).font(.headline).foregroundStyle(Color.dim).multilineTextAlignment(.center)
             ScrollViewReader { scroll in
                 ScrollView {
@@ -62,14 +63,22 @@ struct TalkView: View {
                     }
                     if talk.filming != nil {
                         Button("Camera off") { Task { await talk.film(false) } }.buttonStyle(.ledger(.main, wide: true))
+                    } else if talk.sharing {
+                        Button("Stop sharing") { Task { await talk.share(false) } }.buttonStyle(.ledger(.main, wide: true))
                     } else {
-                        Menu("Camera") {
-                            Button { size = .large; Task { await talk.film(true) } } label: { Label("Live camera", systemImage: "video") }
-                            Button { camera = true } label: { Label("Take a photo", systemImage: "camera") }
+                        Menu("Show") {
+                            Group {
+                                Button { size = .large; Task { await talk.film(true) } } label: { Label("Live camera", systemImage: "video") }
+                                Button { camera = true } label: { Label("Take a photo", systemImage: "camera") }
+                            }
+                            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                            if #available(iOS 27.0, *) {
+                                Button { Task { await talk.share(true) } } label: { Label("This phone's screen", systemImage: "rectangle.on.rectangle") }
+                            }
                         }
                         .menuStyle(.button)
                         .buttonStyle(.ledger(wide: true))
-                        .disabled(talk.state != .live || !UIImagePickerController.isSourceTypeAvailable(.camera))
+                        .disabled(talk.state != .live)
                     }
                     Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, wide: true))
                 } else {

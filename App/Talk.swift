@@ -33,6 +33,8 @@ final class Talk: NSObject, ObservableObject {
     @Published private(set) var hears = false     // recording already, while still connecting
     @Published private(set) var photo = ""        // what happened to the last photo
     @Published private(set) var filming: LocalVideoTrack?   // the camera is on, and Ari sees it
+    @Published private(set) var sharing = false { didSet { if sharing != oldValue { updateCard() } } }   // Ari sees this phone's screen, in other apps too
+    private var picking = false                   // Apple's list of what to share is open
     private var looking: String?                  // the preview on screen, for "make it darker"
     private var lastPreview = ""
     private var room: Room?
@@ -147,7 +149,7 @@ final class Talk: NSObject, ObservableObject {
 
     private var cardNow: ActivityContent<TalkAttributes.ContentState> {
         let word = ["listening": "Listening", "thinking": "Thinking", "speaking": "Speaking"][doing] ?? "Connected"
-        return ActivityContent(state: .init(doing: word, muted: muted), staleDate: Date().addingTimeInterval(900))
+        return ActivityContent(state: .init(doing: sharing ? "\(word), sees your screen" : word, muted: muted), staleDate: Date().addingTimeInterval(900))
     }
 
     private func showCard() {
@@ -244,6 +246,7 @@ final class Talk: NSObject, ObservableObject {
     /// While it's on, Ari gets one picture with everything you say. A few frames a second are enough, also on a slow connection.
     func film(_ on: Bool) async {
         guard let room, state == .live, on != (filming != nil) else { return }
+        if on { await share(false) }
         photo = ""
         do {
             let allowed = on ? await AVCaptureDevice.requestAccess(for: .video) : true
@@ -258,6 +261,24 @@ final class Talk: NSObject, ObservableObject {
         } catch {
             filming = nil
             photo = on ? "The camera didn't start." : "The camera didn't stop. End the call to be sure."
+        }
+    }
+
+    /// Like the camera, but the phone's own screen. iOS asks what to share and shows that it's on. It carries on in other apps, until you stop it or the call ends.
+    func share(_ on: Bool) async {
+        guard #available(iOS 27.0, *), let room, state == .live, on != sharing, !picking else { return }
+        photo = ""
+        if on { await film(false) }   // one picture at a time
+        picking = true
+        defer { picking = false }
+        do {
+            _ = try await room.localParticipant.set(source: .screenShareVideo, enabled: on, captureOptions: ScreenShareCaptureOptions(dimensions: Dimensions(width: 828, height: 1792)),
+                                                    publishOptions: VideoPublishOptions(screenShareEncoding: VideoEncoding(maxBitrate: 1_000_000, maxFps: 5), simulcast: false))
+            guard self.room === room else { return }
+            sharing = on && room.localParticipant.isScreenShareEnabled()   // it can be stopped from iOS's own button meanwhile
+        } catch {
+            guard self.room === room else { return }
+            if !on { photo = "Sharing didn't stop. End the call to be sure." } else if (error as? LiveKitError)?.type != .cancelled { photo = "The screen couldn't be shared." }
         }
     }
 
@@ -291,6 +312,7 @@ final class Talk: NSObject, ObservableObject {
         }
         room = nil
         filming = nil
+        sharing = false
         connecting?.cancel()
         connecting = nil
         state = problem.map(State.failed) ?? .idle
@@ -320,6 +342,12 @@ extension Talk: RoomDelegate {
                 NotificationCenter.default.post(name: .previewChanged, object: nil)
             }
         }
+    }
+
+    /// Also when you stop it with iOS's own button.
+    nonisolated func room(_ room: Room, participant _: LocalParticipant, didUnpublishTrack publication: LocalTrackPublication) {
+        guard publication.source == .screenShareVideo else { return }
+        Task { @MainActor in if room === self.room { sharing = false } }
     }
 
     /// LiveKit reconnects by itself after a short gap. This is when it has given up, or Ari's side stopped.
