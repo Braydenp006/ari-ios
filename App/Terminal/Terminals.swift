@@ -22,6 +22,7 @@ final class Terminals: ObservableObject {
     @Published var link: URL?
     @Published private(set) var said: String?
     private var talking: Task<Void, Never>?
+    private var started = false
 
     private static let folder = URL.applicationSupportDirectory.appending(path: "terminal")
     private static let past = folder.appending(path: "history")
@@ -30,6 +31,19 @@ final class Terminals: ObservableObject {
     private init() {
         history = CommandHistory(text: (try? String(contentsOf: Self.past, encoding: .utf8)) ?? "")
         history.most = prefs.history
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { PhoneKey.lock(); self?.remember() }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tabs.forEach { $0.check() } }
+        }
+    }
+
+    /// The tabs from last time. Not in init: making a screen can draw the page again, which asks for `shared` while it isn't there yet, and that ends the app.
+    func start() {
+        guard !started else { return }
+        started = true
+        var tabs: [TerminalTab] = []
         if prefs.reopen, let kept: [Kept] = Self.load("tabs") {
             for one in kept {
                 let machine = machines.first { $0.id == one.machine }
@@ -38,13 +52,8 @@ final class Terminals: ObservableObject {
             }
         }
         if tabs.isEmpty { tabs = [TerminalTab(name: "Phone", machine: nil, in: self)] }
-        now = UserDefaults.standard.string(forKey: "terminal.now").flatMap(UUID.init).flatMap { id in tabs.contains { $0.id == id } ? id : nil } ?? tabs[0].id
-        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { PhoneKey.lock(); self?.remember() }
-        }
-        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tabs.forEach { $0.check() } }
-        }
+        self.tabs = tabs
+        now = UserDefaults.standard.string(forKey: "terminal.now").flatMap(UUID.init).flatMap { id in tabs.contains { $0.id == id } ? id : nil } ?? tabs[0].id   // this wakes it
     }
 
     var current: TerminalTab? { tabs.first { $0.id == now } }
@@ -97,6 +106,7 @@ final class Terminals: ObservableObject {
     }
 
     private func remember() {
+        guard started else { return }   // or the tabs from last time would be forgotten
         // A machine that isn't in the list can't come back, so its tab isn't kept
         Self.save(tabs.filter { tab in tab.machine.map { m in machines.contains { $0.id == m.id } } ?? true }.map { Kept(id: $0.id, name: $0.name, machine: $0.machine?.id, folder: $0.folder) }, "tabs")
         UserDefaults.standard.set(now?.uuidString, forKey: "terminal.now")
@@ -143,6 +153,7 @@ final class Terminals: ObservableObject {
 
     /// From a chat, or a notification. It gets a card, on the tab it's meant for.
     func propose(_ command: ProposedCommand) {
+        start()
         let on = command.on.lowercased()
         if ["phone", "iphone", "this phone"].contains(on) {
             if let tab = tabs.first(where: { !$0.isRemote }) { now = tab.id } else { open(nil) }

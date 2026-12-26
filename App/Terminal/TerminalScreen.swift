@@ -99,6 +99,7 @@ struct TerminalScreen: View {
         }
         .task { await all.refresh() }
         .onAppear {
+            all.start()
             all.current?.wake()
             awake(true)
             Task {
