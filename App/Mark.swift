@@ -23,20 +23,6 @@ struct Marking: Identifiable {
     }
 }
 
-/// The ... in a preview. The desktop's page has its own (desktop/web/desktop.js).
-struct MarkMenu: View {
-    let circle: () -> Void
-
-    var body: some View {
-        Menu {
-            Button(action: circle) { Label("Circle something", systemImage: "pencil.tip.crop.circle") }
-        } label: { Image(systemName: "ellipsis") }
-            .menuStyle(.button)
-            .buttonStyle(.ledger())
-            .accessibilityLabel("More")
-    }
-}
-
 /// Drawn right on what you're looking at, which holds still for it. Nothing else opens.
 struct MarkView: View {
     let marking: Marking

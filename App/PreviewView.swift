@@ -97,7 +97,8 @@ struct PreviewView: View {
                 talking.padding(10)
             } else {
                 TypeBar(prompt: "Make changes", enabled: shown != nil && !changing, beside: AnyView(HStack(spacing: 8) {
-                    MarkMenu { marking = Marking.of(page.web, about: "Preview \(id.id), version \(version): ") }.disabled(shown == nil || !ready)
+                    Button { marking = Marking.of(page.web, about: "Preview \(id.id), version \(version): ") } label: { Image(systemName: "pencil.tip.crop.circle") }
+                        .buttonStyle(.ledger()).accessibilityLabel("Circle something").disabled(shown == nil || !ready)
                     talking
                 })) { await change($0) }
             }

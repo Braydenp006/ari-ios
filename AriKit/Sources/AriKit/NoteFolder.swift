@@ -45,6 +45,20 @@ public struct NoteFolder: Sendable {
         return notes.sorted { $0.at > $1.at }
     }
 
+    /// Every folder in it, also the empty ones, "Maths/Year 1". A handwritten note is a folder too, but not one of these.
+    public func folders() -> [String] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard let all = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return [] }
+        let start = root.pathComponents.count
+        var found: [String] = []
+        for case let file as URL in all where found.count < Self.most {
+            guard let about = try? file.resourceValues(forKeys: Set(keys)), about.isSymbolicLink != true, about.isDirectory == true else { continue }
+            if file.pathExtension.lowercased() == "ink" { all.skipDescendants(); continue }
+            found.append(file.resolvingSymlinksInPath().pathComponents.dropFirst(start).joined(separator: "/"))
+        }
+        return found.sorted()
+    }
+
     /// Its text, and a mark that says which text that was. A handwritten note has the text Styli read from it, if any.
     public func read(_ path: String) throws -> (text: String, mark: String) {
         var file = try place(path)
@@ -69,13 +83,14 @@ public struct NoteFolder: Sendable {
         return Self.mark(data)
     }
 
-    public func new(_ name: String) throws -> Note {
+    public func new(_ name: String, in folder: String = "") throws -> Note {
         let clean = name.map { $0.isNewline || "/\\:*?\"<>|".contains($0) ? " " : String($0) }.joined().trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.controlCharacters))
         guard !clean.isEmpty else { throw Problem.notAllowed }
-        let path = String(clean.prefix(80)) + ".md", there = try FileManager.default.contentsOfDirectory(atPath: root.path)
-        guard !there.contains(where: { $0.lowercased() == path.lowercased() }) else { throw Problem.taken }   // Styli keeps no two names that differ only in case
-        try Data().write(to: place(path), options: .withoutOverwriting)
-        return Note(path: path, name: String(path.dropLast(3)), at: Int(Date().timeIntervalSince1970))
+        let called = String(clean.prefix(80)), path = (folder.isEmpty ? "" : folder + "/") + called + ".md", file = try place(path)
+        guard let there = try? FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path) else { throw Problem.gone }
+        guard !there.contains(where: { $0.lowercased() == called.lowercased() + ".md" }) else { throw Problem.taken }   // Styli keeps no two names that differ only in case
+        try Data().write(to: file, options: .withoutOverwriting)
+        return Note(path: path, name: called, at: Int(Date().timeIntervalSince1970))
     }
 
     private static func isInk(_ path: String) -> Bool { path.lowercased().hasSuffix(".ink") }

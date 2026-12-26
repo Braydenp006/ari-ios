@@ -21,6 +21,8 @@ final class PhoneNotes: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPic
         } catch { return (["why": "The phone couldn't do that with this folder."], nil) }
     }
 
+    private struct Shown: Encodable, Sendable { let notes: [NoteFolder.Note], folders: [String] }
+
     private func answer(_ what: String, _ said: [String: Any]) async throws -> [String: Any] {
         switch what {
         case "folder": return ["folder": try open()?.lastPathComponent ?? ""]
@@ -39,19 +41,19 @@ final class PhoneNotes: NSObject, WKScriptMessageHandlerWithReply, UIDocumentPic
         default: break
         }
         guard let root = try open() else { throw NoteFolder.Problem.gone }
-        let path = said["path"] as? String ?? "", text = said["text"] as? String, mark = said["mark"] as? String, name = said["name"] as? String ?? ""
+        let path = said["path"] as? String ?? "", text = said["text"] as? String, mark = said["mark"] as? String, name = said["name"] as? String ?? "", folder = said["folder"] as? String ?? ""
         // Styli may be saving at the same moment, so iOS takes turns.
         let data = try await Task.detached(priority: .userInitiated) { () -> Data in
             let notes = NoteFolder(root)
             switch what {
-            case "list": return try JSONEncoder().encode(["notes": Self.taking(root, writing: false) { notes.list() }])
+            case "list": return try JSONEncoder().encode(Self.taking(root, writing: false) { Shown(notes: notes.list(), folders: notes.folders()) })
             case "read":
                 let (text, mark) = try Self.taking(root.appendingPathComponent(path), writing: false) { try notes.read(path) }
                 return try JSONEncoder().encode(["text": text, "mark": mark])
             case "write":
                 guard let text else { throw NoteFolder.Problem.notAllowed }
                 return try JSONEncoder().encode(["mark": Self.taking(root.appendingPathComponent(path), writing: true) { try notes.write(text, to: path, mark: mark) }])
-            case "new": return try JSONEncoder().encode(Self.taking(root, writing: true) { try notes.new(name) })
+            case "new": return try JSONEncoder().encode(Self.taking(root, writing: true) { try notes.new(name, in: folder) })
             default: throw NoteFolder.Problem.notAllowed
             }
         }.value

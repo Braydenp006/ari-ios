@@ -60,6 +60,13 @@ private func folder() throws -> (NoteFolder, URL) {
     #expect(try notes.new(" Trip: a/b ").path == "Trip  a b.md")
     #expect(throws: NoteFolder.Problem.taken) { try notes.new("shopping") }
     #expect(throws: NoteFolder.Problem.notAllowed) { try notes.new("...") }
+    #expect(try notes.new("Series", in: "Maths").path == "Maths/Series.md")
+    #expect(throws: NoteFolder.Problem.taken) { try notes.new("series", in: "Maths") }
+    #expect(throws: (any Error).self) { try notes.new("x", in: "Nowhere") }
+    #expect(throws: NoteFolder.Problem.notAllowed) { try notes.new("x", in: "..") }
+    #expect(throws: NoteFolder.Problem.notAllowed) { try notes.new("x", in: "/etc") }
+    try FileManager.default.createDirectory(at: notes.root.appendingPathComponent("Later"), withIntermediateDirectories: true)
+    #expect(notes.folders().contains("Later") && notes.folders().contains("Maths") && !notes.folders().contains { $0.hasSuffix(".ink") })
     _ = try notes.new("../../up")
     #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("up.md").path))
 }
