@@ -40,7 +40,6 @@ targets:
       - package: LiveKit
       - package: SwiftTerm
       - package: PhoneCommands
-        products: [awk, curl_ios, files, ios_system, shell, tar, text]
       - framework: Python.xcframework   # tools/get_python.sh puts it here
         embed: true
     postBuildScripts:   # iOS only loads code that sits in a framework of its own, so Python's parts are repacked by its own script
