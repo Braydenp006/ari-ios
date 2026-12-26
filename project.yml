@@ -56,6 +56,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: false   # Python's script writes into the app
+        HEADER_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/Python.xcframework/ios-arm64/include/python3.14"]   # its framework has the list of its headers where Xcode doesn't look
         LD_EXPORT_GLOBAL_SYMBOLS: true         # the terminal finds python3 by its name (App/Terminal/Python.swift)
         STRIP_STYLE: non-global
     entitlements:
