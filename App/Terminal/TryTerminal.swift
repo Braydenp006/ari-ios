@@ -11,17 +11,19 @@ struct TryTerminal: View {
             guard let tab = Terminals.shared.current else { return }
             let console = tab.console
             var said = "focus \(console.isFirstResponder)\nframe \(console.convert(console.bounds, to: nil))\n"
+            func keep(_ end: String = "") { try? (said + "----\n" + console.last(200) + "\n" + end).write(to: .documentsDirectory.appending(path: "try.txt"), atomically: true, encoding: .utf8) }
+            keep()
             for line in ["echo one two | tr a-z A-Z", "mkdir -p box && cd box && touch a.txt && ls", "cd ..", "python3 -c 'print(6*7)'", "python3 -c 'import ssl, json, sqlite3; print(ssl.OPENSSL_VERSION)'", "nosuchthing", "pip install humanize", "python3 -c 'import humanize; print(humanize.intcomma(1234567))'"] {
                 for letter in line { console.insertText(String(letter)) }
                 console.insertText("\n")
-                for _ in 0 ..< 240 {
+                for _ in 0 ..< 100 {
                     try? await Task.sleep(for: .milliseconds(250))
                     if !tab.busy { break }
                 }
-                said += tab.busy ? "STUCK \(line)\n" : ""
+                if tab.busy { said += "STUCK \(line)\n"; keep(); break }
+                keep()
             }
-            said += "----\n" + console.last(200) + "\n---- done\n"
-            try? said.write(to: .documentsDirectory.appending(path: "try.txt"), atomically: true, encoding: .utf8)
+            keep("---- done\n")
         }
     }
 }
