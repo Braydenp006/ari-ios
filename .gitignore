@@ -5,3 +5,4 @@ Info.plist
 build/
 *.p8
 .env*
+.handoff/
