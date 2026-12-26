@@ -35,8 +35,7 @@ final class PhoneShell {
         initializeEnvironment()
         joinMainThread = false
         numPythonInterpreters = 1   // more would each need a copy of Python
-        let known: [String: @convention(c) (Int32, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32] = ["python3": ariPython, "python": ariPython, "pip": ariPython, "pip3": ariPython]   // used here, or the linker leaves it out
-        for name in known.keys { replaceCommand(name, "ari_python", true) }
+        for name in ["python3", "python", "pip", "pip3"] { replaceCommand(name, "ari_python", true) }   // App/Terminal/Python.swift
         if let certificates = Bundle.main.path(forResource: "cacert", ofType: "pem") { for name in ["SSL_CERT_FILE", "CURL_CA_BUNDLE"] { setenv(name, certificates, 1) } }
         setenv("TERM", "xterm-256color", 1)
         return Set((commandsAsArray() as? [String]) ?? []).union(own.keys)

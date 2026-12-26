@@ -56,6 +56,9 @@ jobs:
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild archive -project Ari.xcodeproj -scheme Ari -configuration Release -destination "generic/platform=iOS" -archivePath build/Ari.xcarchive \
             -skipPackagePluginValidation -skipMacroValidation "${auth[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          app=build/Ari.xcarchive/Products/Applications/Ari.app
+          for file in ari_shell.py cacert.pem commandDictionary.plist python/lib Frameworks/Python.framework Frameworks/ios_system.framework; do [ -e "$app/$file" ] || { echo "::error::$file isn't in the app"; exit 1; }; done
+          nm -gU "$app/Ari" | grep _ari_python >/dev/null || { echo "::error::the terminal can't find python3"; exit 1; }
           plutil -create xml1 "$RUNNER_TEMP/export.plist"
           for pair in method=app-store-connect destination=upload teamID="$TEAM_ID" signingStyle=automatic; do
             plutil -insert "${pair%%=*}" -string "${pair#*=}" "$RUNNER_TEMP/export.plist"

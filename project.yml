@@ -59,6 +59,9 @@ targets:
         HEADER_SEARCH_PATHS: ["$(inherited)", "$(PROJECT_DIR)/Python.xcframework/ios-arm64/include/python3.14"]   # its framework has the list of its headers where Xcode doesn't look
         LD_EXPORT_GLOBAL_SYMBOLS: true         # the terminal finds python3 by its name (App/Terminal/Python.swift)
         STRIP_STYLE: non-global
+      configs:
+        Release:
+          OTHER_LDFLAGS: ["$(inherited)", "-Wl,-u,_ari_python"]   # nothing in the code calls it, and the linker would leave it out
     entitlements:
       path: App/Ari.entitlements
       properties:
