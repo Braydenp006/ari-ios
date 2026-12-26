@@ -11,9 +11,9 @@ extension Animation {
     static var ari: Animation { .spring(duration: 0.38, bounce: 0.06).speed(Pace.now) }
 }
 
-/// `main` is the one gold button. All of them go down when you press them.
+/// `main` is the one gold button, and `talk` the green one. All of them go down when you press them.
 struct LedgerButton: ButtonStyle {
-    enum Kind { case main, plain, danger }
+    enum Kind { case main, plain, danger, talk }
 
     var kind = Kind.plain
     var wide = false
@@ -27,8 +27,8 @@ struct LedgerButton: ButtonStyle {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, slim ? 12 : 16)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 : 44)
-            .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
-            .key(kind == .main ? .gold : .raise, edge: kind == .main ? .goldEdge : .edge, down: configuration.isPressed)
+            .foregroundStyle(kind == .main || kind == .talk ? Color.onGold : kind == .danger ? .warning : .ink)
+            .key(kind == .main ? .gold : kind == .talk ? .green : .raise, edge: kind == .main ? .goldEdge : kind == .talk ? .greenEdge : .edge, down: configuration.isPressed)
             .contentShape(Rectangle().inset(by: slim ? -5 : 0))
             .opacity(enabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
@@ -57,7 +57,7 @@ struct TopBar<Left: View, Right: View>: View {
     }
 }
 
-/// The top of a section that slides in: its name on the left and Talk on the right, where the chats have them too.
+/// The top of a section the app draws itself: its name on the left and Talk on the right, like the pages have (desktop/web/bar.js). It goes in `safeAreaInset`, so the list slides away under it.
 struct SectionBar<Extra: View>: View {
     let title: String
     var talks = true
@@ -72,7 +72,8 @@ struct SectionBar<Extra: View>: View {
         }
         .buttonStyle(.ledger(slim: true))
         .padding(.horizontal, 14)
-        .frame(minHeight: 54)
+        .frame(minHeight: 46)
+        .background { Rectangle().fill(.ultraThinMaterial).overlay(Color.ground.opacity(0.55)).ignoresSafeArea(edges: .top) }
     }
 }
 
@@ -82,7 +83,7 @@ struct TalkButton: View {
 
     var body: some View {
         Button { talk.open() } label: { Image(systemName: "waveform").symbolEffect(.variableColor.iterative, isActive: talk.isOn) }
-            .buttonStyle(.ledger(.main, slim: true))
+            .buttonStyle(.ledger(.talk, slim: true))
             .accessibilityLabel(talk.isOn ? "Talking with Ari" : "Talk")
     }
 }

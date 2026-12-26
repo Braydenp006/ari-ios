@@ -56,7 +56,7 @@ final class Ari: ObservableObject {
     @Published private(set) var notices: [Notice] = []
     @Published var page: Page?
     @Published var full = false          // the desktop has the whole screen
-    @Published var window: String?       // one of the chat screen's own windows that Settings has a button for
+    @Published var window: String?       // what Settings opens on the chat page: Open WebUI
     @Published var scanning = false
     @Published var preview: PreviewID?
     var tapped: Tapped?                  // the picture in a chat that a preview grows out of, if it started with one

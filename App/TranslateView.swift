@@ -246,16 +246,6 @@ struct TranslateView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SectionBar(title: "Translate", talks: false) {
-                Menu {
-                    Picker("Their language", selection: $theirs) { ForEach(interpreter.languages, id: \.self) { Text(Interpreter.name($0)).tag($0) } }
-                } label: {
-                    Label(Interpreter.name(theirs), systemImage: "globe")
-                }
-                .menuStyle(.button)
-                .disabled(interpreter.isOn)
-                .accessibilityLabel("Their language: \(Interpreter.name(theirs))")
-            }
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
@@ -278,6 +268,18 @@ struct TranslateView: View {
                 }
                 .onChange(of: interpreter.lines.count) { if let last = interpreter.lines.last { scroll.scrollTo(last.id, anchor: .bottom) } }
                 .onChange(of: interpreter.heard) { scroll.scrollTo("heard", anchor: .bottom) }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    SectionBar(title: "Translate", talks: false) {
+                        Menu {
+                            Picker("Their language", selection: $theirs) { ForEach(interpreter.languages, id: \.self) { Text(Interpreter.name($0)).tag($0) } }
+                        } label: {
+                            Label(Interpreter.name(theirs), systemImage: "globe")
+                        }
+                        .menuStyle(.button)
+                        .disabled(interpreter.isOn)
+                        .accessibilityLabel("Their language: \(Interpreter.name(theirs))")
+                    }
+                }
             }
             if let problem = interpreter.problem { Text(problem).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8) }
             if !interpreter.doing.isEmpty { Text(interpreter.doing).font(.footnote).foregroundStyle(Color.dim).padding(.bottom, 8) }

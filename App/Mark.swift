@@ -23,9 +23,8 @@ struct Marking: Identifiable {
     }
 }
 
-/// The ... beside Talk, on the desktop and in a preview.
+/// The ... in a preview. The desktop's page has its own (desktop/web/desktop.js).
 struct MarkMenu: View {
-    var slim = false
     let circle: () -> Void
 
     var body: some View {
@@ -33,7 +32,7 @@ struct MarkMenu: View {
             Button(action: circle) { Label("Circle something", systemImage: "pencil.tip.crop.circle") }
         } label: { Image(systemName: "ellipsis") }
             .menuStyle(.button)
-            .buttonStyle(.ledger(slim: slim))
+            .buttonStyle(.ledger())
             .accessibilityLabel("More")
     }
 }
@@ -51,6 +50,7 @@ struct MarkView: View {
             .overlay { Pen(drawing: $drawing).accessibilityLabel("Draw here") }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipped()
+            .ignoresSafeArea(.container, edges: .top)   // the desktop's page reaches up there too
             .overlay(alignment: .top) { message }
     }
 

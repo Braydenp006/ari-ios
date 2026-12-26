@@ -16,24 +16,22 @@ struct InboxView: View {
     private var shown: [Notice] { only.map { kind in ari.notices.filter { $0.about == kind } } ?? ari.notices }
 
     var body: some View {
-        VStack(spacing: 0) {
-            SectionBar(title: "Inbox") { if !ari.notices.isEmpty { sorter } }
-            List {
-                if !ari.approvals.isEmpty {
-                    Section { ForEach(ari.approvals) { RequestView(ari: ari, approval: $0).card() } } header: { Text("Needs your OK").font(.heading) }
-                        .ledgerRow()
-                }
-                if sorting == Sorting.category {
-                    ForEach(kinds, id: \.self) { kind in messages(kind.name, ari.notices.filter { $0.about == kind }) }
-                } else if !shown.isEmpty {
-                    messages(only?.name ?? "From Ari", shown)
-                }
+        List {
+            if !ari.approvals.isEmpty {
+                Section { ForEach(ari.approvals) { RequestView(ari: ari, approval: $0).card() } } header: { Text("Needs your OK").font(.heading) }
+                    .ledgerRow()
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
-            .refreshable { await ari.refresh() }
+            if sorting == Sorting.category {
+                ForEach(kinds, id: \.self) { kind in messages(kind.name, ari.notices.filter { $0.about == kind }) }
+            } else if !shown.isEmpty {
+                messages(only?.name ?? "From Ari", shown)
+            }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
+        .refreshable { await ari.refresh() }
+        .safeAreaInset(edge: .top, spacing: 0) { SectionBar(title: "Inbox") { if !ari.notices.isEmpty { sorter } } }
         .background(Color.ground)
     }
 

@@ -17,19 +17,8 @@ struct ServerPageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !full {
-                SectionBar(title: title, talks: !talks) {
-                    if talks {
-                        MarkMenu(slim: true) { marking = Marking.of(kept.web, about: "Ari's desktop: ") }.disabled(kept.failed)
-                        talking
-                    }
-                }
-                if talks, case .failed(let why) = talk.state {
-                    Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(.horizontal).padding(.bottom, 8)
-                }
-                request
-            }
             if kept.failed {
+                SectionBar(title: title) {}
                 VStack(spacing: 16) {
                     Text(CallProblem.unreachable.text)
                     Button("Try again") { kept.load() }.buttonStyle(.ledger(.main))
@@ -37,7 +26,7 @@ struct ServerPageView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 KeptView(web: kept.web).accessibilityLabel(title)
-                    .ignoresSafeArea(.all, edges: full ? .all : [])   // also under the keyboard: the page keeps clear of it and the notch itself
+                    .ignoresSafeArea(.all, edges: full ? .all : .top)   // also under the keyboard: the page keeps clear of it and the notch itself, and draws its own row at the top (desktop/web/bar.js)
                     .overlay {
                         if let marking {
                             MarkView(marking: marking) { picture in
@@ -46,12 +35,32 @@ struct ServerPageView: View {
                             } close: { self.marking = nil }.id(marking.id)
                         }
                     }
-                    .overlay(alignment: .top) { if full { request.frame(maxWidth: 480).padding(.top, 8) } }
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 8) {
+                            request
+                            if talks, case .failed(let why) = talk.state { Text(why.text).font(.footnote).foregroundStyle(Color.warning).padding(10).card() }
+                        }
+                        .frame(maxWidth: 480).padding(.top, full ? 8 : 54)
+                    }
             }
         }
         .background(Color.ground)
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
+        .onChange(of: talk.isOn, initial: true) { kept.tell(talk) }
+        .onChange(of: talk.state) { kept.tell(talk) }
+        .onChange(of: talk.muted) { kept.tell(talk) }
+        .onChange(of: kept.asked) { _, what in
+            guard let what else { return }
+            kept.asked = nil
+            switch what {
+            case "circle": marking = Marking.of(kept.web, about: "Ari's desktop: ")
+            case "start": Task { await start() }
+            case "mute": Task { await talk.toggleMute() }
+            case "end": Task { await talk.end() }
+            default: break
+            }
+        }
         .onChange(of: full) { _, full in marking = nil; Self.turn(sideways: full) }
         .onAppear { kept.appear() }
         .onDisappear {
@@ -87,17 +96,6 @@ private extension ServerPageView {
     static func turn(sideways: Bool) {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
         scene?.requestGeometryUpdate(.iOS(interfaceOrientations: sideways ? .landscape : .portrait))
-    }
-
-    @ViewBuilder var talking: some View {
-        if talk.isOn {
-            Button(talk.state == .connecting ? "Connecting…" : talk.muted ? "Unmute" : "Mute") { Task { await talk.toggleMute() } }
-                .buttonStyle(.ledger(slim: true))
-                .disabled(talk.state != .live)
-            Button("End") { Task { await talk.end() } }.buttonStyle(.ledger(.danger, slim: true)).accessibilityLabel("End talking")
-        } else {
-            Button { Task { await start() } } label: { Image(systemName: "waveform") }.buttonStyle(.ledger(.main, slim: true)).accessibilityLabel("Talk")
-        }
     }
 
     /// In the chat that's attached now, or a new one.
@@ -202,6 +200,7 @@ final class KeptPage: NSObject, ObservableObject {
 
     let web: WKWebView
     @Published private(set) var failed = false
+    @Published var asked: String?   // what the desktop's own buttons want: circle, start, mute or end
     private let page: Ari.Page
     private let home: Home
     private var place: String?   // the part of the page to go to, such as a project
@@ -263,6 +262,11 @@ final class KeptPage: NSObject, ObservableObject {
         web.evaluateJavaScript("window.ariGone?.()")
     }
 
+    /// For Talk in its row at the top, and Mute on the desktop.
+    func tell(_ talk: Talk) {
+        web.evaluateJavaScript("window.ariTalk?.({ on: \(talk.isOn), live: \(talk.state == .live), muted: \(talk.muted) })")
+    }
+
     private func moved() {
         if page == .desktop { Ari.shared.full = shown && web.url?.fragment == "full" }
     }
@@ -282,8 +286,10 @@ final class KeptPage: NSObject, ObservableObject {
         guard let said = said as? [String: Any] else { return }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
-        if let window = said["open"] as? String, ["icons", "main-screen", "webui"].contains(window) { Ari.shared.window = window }
+        if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
         if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
+        if said["open"] as? String == "talk" { Talk.shared.open() }
+        if page == .desktop, let what = said["talk"] as? String ?? (said["open"] as? String == "circle" ? "circle" : nil) { asked = what }
     }
 }
 
@@ -316,6 +322,7 @@ extension KeptPage: WKNavigationDelegate {
 
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         place = nil
+        tell(Talk.shared)
         if !shown { web.evaluateJavaScript("window.ariGone?.()") }
     }
 
