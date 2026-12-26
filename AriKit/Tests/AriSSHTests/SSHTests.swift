@@ -79,7 +79,7 @@ final class SSHTests: XCTestCase {
     }
 
     func testRefusals() async throws {
-        do { _ = try await open(P256.Signing.PrivateKey()); XCTFail() } catch { XCTAssertEqual(error as? SSHProblem, .refused) }
+        do { _ = try await open(P256.Signing.PrivateKey()); XCTFail() } catch { XCTAssertEqual(error as? SSHProblem, .noPassword) }
         do { _ = try await open(trust: { _, _ in false }); XCTFail() } catch { XCTAssertEqual(error as? SSHProblem, .notTrusted) }
         port = 1
         do { _ = try await open(); XCTFail() } catch { guard case .unreachable = error as? SSHProblem else { return XCTFail("\(error)") } }

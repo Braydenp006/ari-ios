@@ -8,7 +8,7 @@ import CryptoKit
 import Crypto
 #endif
 
-public enum SSHProblem: Error, Equatable { case unreachable(String), refused, changedKey, notTrusted, closed, failed(Int, String) }
+public enum SSHProblem: Error, Equatable { case unreachable(String), broke(String), refused, noPassword, changedKey, notTrusted, closed, failed(Int, String) }
 
 /// The phone's key for SSH, without which kind it is.
 public struct SSHKey: Sendable {
@@ -36,7 +36,7 @@ public final class SSHLink: @unchecked Sendable {   // `channel` is set once, be
     /// `password` is only asked for when the key isn't accepted. `trust` gets the machine's own key, before anything about you is sent.
     public static func open(host: String, port: Int, user: String, key: SSHKey?, password: @escaping Ask, trust: @escaping Trust, seconds: Int64 = 12) async throws -> SSHLink {
         let ready = group.next().makePromise(of: Void.self)
-        let checking = Checking(trust), entering = Entering(user: user, key: key?.key, ask: password) { ready.fail(SSHProblem.refused) }
+        let checking = Checking(trust), entering = Entering(user: user, key: key?.key, ask: password) { ready.fail($0) }
         let start = ClientBootstrap(group: ready.futureResult.eventLoop)
             .connectTimeout(.seconds(seconds))
             .channelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
@@ -50,13 +50,16 @@ public final class SSHLink: @unchecked Sendable {   // `channel` is set once, be
                 }
             }
         let channel: Channel
-        do { channel = try await start.connect(host: host, port: port).get() } catch {
+        // An address is used as it is. Looked up like a name, a mobile network with only IPv6 makes another one of it, which goes past WireGuard.
+        do {
+            if let address = try? SocketAddress(ipAddress: host, port: port) { channel = try await start.connect(to: address).get() } else { channel = try await start.connect(host: host, port: port).get() }
+        } catch {
             ready.fail(error)
             throw SSHProblem.unreachable("\(error)")
         }
         do { try await ready.futureResult.get() } catch {
             channel.close(promise: nil)
-            throw checking.problem ?? error as? SSHProblem ?? SSHProblem.unreachable("\(error)")
+            throw checking.problem ?? error as? SSHProblem ?? SSHProblem.broke("\(error)")
         }
         return SSHLink(channel)
     }
@@ -184,20 +187,20 @@ private final class Checking: NIOSSHClientServerAuthenticationDelegate, @uncheck
 
 /// The key first, then a password, three times at most. With nothing left to offer the library would wait for ever, so `over` ends it.
 private final class Entering: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
-    private let user: String, ask: SSHLink.Ask, over: @Sendable () -> Void
+    private let user: String, ask: SSHLink.Ask, over: @Sendable (SSHProblem) -> Void
     private var key: NIOSSHPrivateKey?, tries = 0
-    init(user: String, key: NIOSSHPrivateKey?, ask: @escaping SSHLink.Ask, over: @escaping @Sendable () -> Void) { (self.user, self.key, self.ask, self.over) = (user, key, ask, over) }
+    init(user: String, key: NIOSSHPrivateKey?, ask: @escaping SSHLink.Ask, over: @escaping @Sendable (SSHProblem) -> Void) { (self.user, self.key, self.ask, self.over) = (user, key, ask, over) }
 
     func nextAuthenticationType(availableMethods: NIOSSHAvailableUserAuthenticationMethods, nextChallengePromise next: EventLoopPromise<NIOSSHUserAuthenticationOffer?>) {
         if availableMethods.contains(.publicKey), let key {
             self.key = nil
             return next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .privateKey(.init(privateKey: key))))
         }
-        guard availableMethods.contains(.password), tries < 3 else { next.succeed(nil); return over() }
+        guard availableMethods.contains(.password), tries < 3 else { next.succeed(nil); return over(tries == 0 ? .noPassword : .refused) }
         tries += 1
         let again = tries > 1
         Task {
-            if let word = await ask(again) { next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: word)))) } else { next.succeed(nil); over() }
+            if let word = await ask(again) { next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: word)))) } else { next.succeed(nil); over(.refused) }
         }
     }
 }

@@ -154,11 +154,14 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
 
     static func why(_ error: Error, _ machine: Machine) -> String {
         switch error as? SSHProblem {
-        case .refused: "\(machine.name) didn't let you in. Its list of keys may not have this phone's yet, and the password didn't work."
+        case .refused: "\(machine.name) didn't let you in. Check the user name and the password."
+        case .noPassword: "\(machine.name) doesn't know this phone's key, and doesn't take a password in a way the app can give it. Add the key there first."
+        case .broke(let what): "\(machine.name) answered, but signing in broke off: \(what.prefix(200))"
         case .notTrusted: "You didn't trust its key, so nothing was sent."
         case .closed: "\(machine.name) closed the connection."
         case .failed(_, let why): why.isEmpty ? "\(machine.name) couldn't do that." : why
-        default: "Can't reach \(machine.host). If it's at home and you're not, turn WireGuard on."
+        case .unreachable(let what): "Can't reach \(machine.host). If it's at home and you're not, turn WireGuard on.\n\n\(what.prefix(200))"
+        default: "Can't connect to \(machine.host)."
         }
     }
 
