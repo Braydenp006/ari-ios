@@ -17,6 +17,7 @@ final class Chats: NSObject, ObservableObject {
     }()
     @Published private(set) var open: String?   // the chat on screen
     @Published private(set) var failed = false
+    @Published private(set) var ready = false     // its first page is on screen, with shapes of its own from there
     @Published private(set) var unlocked = false   // the Locked folder is open, until you leave the app
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
@@ -218,7 +219,7 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
     func webView(_: WKWebView, navigationResponse _: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = saver }
 
     func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { failed = false }
-    func webView(_: WKWebView, didCommit _: WKNavigation!) { (sidebar, own, pages, inside) = (false, false, pages + 1, "") }   // not when it starts: a download starts too, and leaves the page where it is
+    func webView(_: WKWebView, didCommit _: WKNavigation!) { (sidebar, own, pages, inside, ready) = (false, false, pages + 1, "", true) }   // not when it starts: a download starts too, and leaves the page where it is
 
     func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
         covered = false
@@ -239,7 +240,7 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
         if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = true }
     }
 
-    func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }   // iOS drops the page when memory is short
+    func webViewWebContentProcessDidTerminate(_ web: WKWebView) { ready = false; web.reload() }   // iOS drops the page when memory is short
 }
 
 /// Where the page's chat list is while it slides over the app's bar. Apart from the rest, because it changes with every movement of your finger.

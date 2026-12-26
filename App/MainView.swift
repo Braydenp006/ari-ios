@@ -194,6 +194,8 @@ struct MainView: View {
 
     private var chat: some View {
         ChatsView(chats: chats)
+            .overlay { if !chats.ready { Skeleton(kind: .page).padding(.top, 54).background(Color.ground).transition(.opacity) } }
+            .animation(.easeOut(duration: 0.2), value: chats.ready)
             .overlay { if chats.covered || chats.unlocked && phase != .active { Color.ground } }   // also the picture iOS keeps for switching apps
             .overlay {
                 if chats.failed {

@@ -324,9 +324,9 @@ struct RemoteFilesView: View {
             List(files ?? []) { file in
                 Button { file.folder ? go(path(file)) : fetch(file) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: file.folder ? "folder.fill" : "doc").foregroundStyle(file.folder ? Color.gold : .dim).frame(width: 24)
+                        Image(systemName: file.folder ? "folder.fill" : "doc").symbolEffect(.pulse, isActive: fetching == file.name).foregroundStyle(file.folder ? Color.gold : .dim).frame(width: 24)
                         Text(verbatim: file.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                        if fetching == file.name { ProgressView().tint(.gold) } else if !file.folder { Text(Int64(file.size), format: .byteCount(style: .file)).font(.footnote).foregroundStyle(Color.dim) }
+                        if !file.folder { Text(Int64(file.size), format: .byteCount(style: .file)).font(.footnote).foregroundStyle(Color.dim) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -335,7 +335,7 @@ struct RemoteFilesView: View {
                 .listRowBackground(Color.ground).listRowSeparatorTint(.line)
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
-            .overlay { if files == nil, problem.isEmpty { ProgressView().tint(.gold) } else if files?.isEmpty == true { Text("Empty").foregroundStyle(Color.dim) } }
+            .overlay { if files == nil, problem.isEmpty { Skeleton() } else if files?.isEmpty == true { Text("Empty").foregroundStyle(Color.dim) } }
         }
         .task { go(await tab.remoteFolder()) }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { got in

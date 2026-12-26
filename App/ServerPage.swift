@@ -27,6 +27,8 @@ struct ServerPageView: View {
             } else {
                 KeptView(web: kept.web).accessibilityLabel(title)
                     .ignoresSafeArea(.all, edges: full ? .all : .top)   // also under the keyboard: the page keeps clear of it and the notch itself, and draws its own row at the top (desktop/web/bar.js)
+                    .overlay { if !kept.ready { Skeleton(kind: .page).padding(.top, 54).background(Color.ground).transition(.opacity) } }
+                    .animation(.easeOut(duration: 0.2), value: kept.ready)
                     .overlay {
                         if let marking {
                             MarkView(marking: marking) { picture in
@@ -206,6 +208,7 @@ final class KeptPage: NSObject, ObservableObject {
 
     let web: WKWebView
     @Published private(set) var failed = false
+    @Published private(set) var ready = false   // its first page is on screen, with shapes of its own from there
     @Published var asked: String?   // what the desktop's own buttons want: circle, start, mute or end
     private let page: Ari.Page
     private let home: Home
@@ -332,6 +335,8 @@ extension KeptPage: WKNavigationDelegate {
 
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
 
+    func webView(_: WKWebView, didCommit _: WKNavigation!) { ready = true }   // not when it has finished: that waits for every picture
+
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         place = nil
         tell(Talk.shared)
@@ -343,6 +348,6 @@ extension KeptPage: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
-        if shown { load() } else { Self.all[page] = nil }   // iOS needed the memory
+        if shown { ready = false; load() } else { Self.all[page] = nil }   // iOS needed the memory
     }
 }

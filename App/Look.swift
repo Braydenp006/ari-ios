@@ -114,6 +114,45 @@ extension View {
     func sizedText() -> some View { modifier(Sized()) }
 }
 
+/// What's still loading: grey shapes where it will be, like the pages have (desktop/web/look.css). They wait a moment, so what's there at once doesn't blink.
+struct Skeleton: View {
+    enum Kind { case rows, page, block }
+
+    var kind = Kind.rows
+    @State private var on = false
+    @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            switch kind {
+            case .rows: ForEach(0 ..< 7, id: \.self) { line([0.8, 0.55, 0.68][$0 % 3]) }
+            case .page: ForEach(0 ..< 4, id: \.self) { _ in shape(.card).frame(height: 104) }
+            case .block: shape(.card)
+            }
+            if kind != .block { Spacer(minLength: 0) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(on ? dim ? 0.4 : 1 : 0)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.easeOut(duration: 0.25)) { on = true }
+            guard !still else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(.easeInOut(duration: 1 / Pace.now).repeatForever(autoreverses: true)) { dim = true }
+        }
+    }
+
+    private func shape(_ outline: RoundedRectangle) -> some View { outline.fill(Color.raise) }
+
+    private func line(_ part: Double) -> some View {
+        GeometryReader { all in shape(RoundedRectangle(cornerRadius: 6)).frame(width: all.size.width * part) }.frame(height: 15)
+    }
+}
+
 /// A line to type on, with a Send button. Whatever can be said can be typed. It's kept when sending fails.
 struct TypeBar: View {
     let prompt: String

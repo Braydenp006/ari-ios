@@ -372,7 +372,7 @@ private struct TabBody: View {
                         Button("Connect") { if let machine = tab.machine { tab.again(machine) } }.buttonStyle(.ledger(.main, wide: true))
                     }
                 } else {
-                    HStack(spacing: 12) { ProgressView().tint(.gold); Text("Connecting to \(tab.name)").font(.callout) }
+                    Label("Connecting to \(tab.name)", systemImage: "terminal").font(.callout).symbolEffect(.pulse)
                 }
             }
         }

@@ -59,7 +59,7 @@ struct PreviewView: View {
         VStack(spacing: 0) {
             TopBar(title: about?.title ?? "Preview") {
                 Button { Task { await share() } } label: {
-                    if fetching { ProgressView() } else { Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly) }
+                    Label("Share", systemImage: "square.and.arrow.up").labelStyle(.iconOnly).symbolEffect(.pulse, isActive: fetching)
                 }
                 .disabled(shown == nil || fetching)
             } right: {
@@ -110,7 +110,7 @@ struct PreviewView: View {
         if let picture = tapped?.picture, version == 0 || version == tapped?.version {
             Image(uiImage: picture).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("Loading")
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            Skeleton(kind: .block)
         }
     }
 
