@@ -107,6 +107,11 @@ private extension ServerPageView {
     }
 }
 
+/// A web page without the strip iOS puts above the keyboard (arrows and a tick). Swiping down on the page closes the keyboard: chat.js and bar.js do that.
+final class PageView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 extension Ari {
     /// In memory only, and gone when the app closes. Shared, so the 3D viewer and pictures load once and not for every preview.
     private static let kept = WKWebsiteDataStore.nonPersistent()
@@ -115,7 +120,7 @@ extension Ari {
     static func pageView(_ setup: WKWebViewConfiguration = WKWebViewConfiguration()) -> WKWebView {
         setup.websiteDataStore = kept
         setup.applicationNameForUserAgent = "Mobile/15E148 AriSection"   // the pages then leave out their own title
-        return WKWebView(frame: .zero, configuration: setup)
+        return PageView(frame: .zero, configuration: setup)
     }
 
     private static var signedIn = Date.distantPast   // the server forgets a sign-in after 12 hours, or when it restarts

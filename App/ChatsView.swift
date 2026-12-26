@@ -13,7 +13,7 @@ final class Chats: NSObject, ObservableObject {
         setup.applicationNameForUserAgent = "Mobile/15E148 AriSaves AriLocks"   // webui/loader.js shows download buttons and Unlock when it sees these
         setup.allowsInlineMediaPlayback = true
         setup.mediaTypesRequiringUserActionForPlayback = []   // Read aloud fetches the sound first, so iOS no longer sees the tap
-        return WKWebView(frame: .zero, configuration: setup)
+        return PageView(frame: .zero, configuration: setup) as WKWebView
     }()
     @Published private(set) var open: String?   // the chat on screen
     @Published private(set) var failed = false
