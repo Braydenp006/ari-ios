@@ -23,8 +23,9 @@ struct AriApp: App {
             .tint(.gold)
             .preferredColorScheme(.dark)
             .onOpenURL { link in
-                if let chat = Home.chat(inLink: link) { ari.open(chat) } else if link.host == "inbox" { ari.open("") } else { ari.offered = Home(link: link.absoluteString) }
+                if let chat = Home.chat(inLink: link) { ari.open(chat) } else if link.host == "inbox" { ari.open("") } else if let tab = Home.dashboard(inLink: link) { ari.dashboard(tab) } else { ari.offered = Home(link: link.absoluteString) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in WidgetCenter.shared.reloadAllTimelines() }   // so they're right when you see them next
             .onChange(of: ari.problem == nil && ari.offered == nil, initial: true) { _, quiet in OnTop.show(!quiet) }
         }
     }
@@ -198,6 +199,15 @@ final class Ari: ObservableObject {
             preview = nil
             page = .inbox
         }
+    }
+
+    /// From a widget.
+    func dashboard(_ tab: String) {
+        guard let home else { return }
+        preview = nil   // these would cover it
+        Talk.shared.showing = false
+        KeptPage.of(.dashboard, home).go(to: tab)
+        page = .dashboard
     }
 
     func clear(_ old: [Notice]) async {

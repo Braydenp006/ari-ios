@@ -87,6 +87,17 @@ public struct Home: Codable, Equatable, Sendable {
     /// For the GitHub widget.
     public var commits: URLRequest { request("dashboard/github") }
 
+    /// For the widgets. Fresh numbers: they only ask now and then, and the server's last ones would be that old.
+    public var board: URLRequest { patient("dashboard/data?fresh") }
+    public var saved: URLRequest { patient("dashboard/handoff?fresh") }
+    private func patient(_ path: String) -> URLRequest { var ask = request(path); ask.timeoutInterval = 20; return ask }
+
+    /// ari://dashboard/usage, from a widget: the tab to show.
+    public static func dashboard(inLink link: URL) -> String? {
+        guard link.scheme?.lowercased() == "ari", link.host == "dashboard" else { return nil }
+        return ["now", "history", "usage", "handoff"].contains(link.lastPathComponent) ? link.lastPathComponent : "now"
+    }
+
     /// The signature comes from the Face ID key and covers `Approval.signedText`. Saying no needs none.
     public func answer(_ approval: Approval, signature: Data?) -> URLRequest {
         var body = ["id": approval.id, "answer": signature == nil ? "no" : "yes"]

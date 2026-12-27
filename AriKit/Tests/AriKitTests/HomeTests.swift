@@ -239,3 +239,22 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     let answer = try? JSONDecoder().decode(TerminalAnswer.self, from: Data(#"{"say":"Look.","command":{"command":"ls\nrm x"}}"#.utf8))
     #expect(answer?.say == "Look." && answer?.command == nil)
 }
+
+@Test func widgetsReadTheDashboard() throws {
+    let got = try JSONDecoder().decode(Board.self, from: Data(#"{"now": 1, "full": 80, "missing": [], "server": [], "agents": [{"name": "Neon", "what": "Fix it", "doing": "", "since": 5, "chat": "", "stop": "a", "asking": true}, {"name": "Claude Code", "what": "ari", "doing": "", "since": 5, "idle": true, "chat": ""}], "limits": [{"name": "Claude", "why": "", "windows": [{"label": "5h", "percent": 0, "resets": null, "unit": null}, {"label": "weekly", "percent": 34.8, "resets": 9.5}]}, {"name": "Vibe", "why": "", "windows": []}, {"name": "Google", "why": "", "windows": [{"label": "5h", "percent": 80}]}]}"#.utf8))
+    #expect(got.busy.map(\.name) == ["Neon"] && got.busy[0].asking == true)
+    #expect(got.plans(nil).map(\.name) == ["Google", "Claude"] && got.plans("Claude").map { $0.top?.label } == ["weekly"] && got.plans("Gone").count == 2)
+    #expect(got.low(got.limits[2].windows[0]) && !got.low(got.limits[0].windows[1]))
+    let saved = try JSONDecoder().decode(Saved.self, from: Data(#"{"repos": 6, "totals": {"runs": 28, "passed": 24, "pass_rate": 85}, "savings": {"tokens": {"delegated": 3521070}, "money": {"usd": null, "reason": "x"}}}"#.utf8))
+    #expect(saved == Saved(tokens: 3_521_070, runs: 28, rate: 85) && Saved.short(saved.tokens) == "3.5M")
+    #expect(try JSONDecoder().decode(Saved.self, from: Data(#"{"totals": null, "savings": null}"#.utf8)) == Saved(tokens: 0, runs: 0, rate: 0))
+    #expect([0, 999, 1000, 999_499, 999_500, 2_000_000_000].map(Saved.short) == ["0", "999", "1K", "999K", "1.0M", "2.0B"])
+}
+
+@Test func widgetsOpenATab() throws {
+    let tab = { (link: String) in Home.dashboard(inLink: URL(string: link)!) }
+    #expect(tab("ari://dashboard/usage") == "usage" && tab("ari://dashboard") == "now" && tab("ari://dashboard/x") == "now")
+    #expect(tab("ari://inbox") == nil && tab("https://dashboard/usage") == nil)
+    let home = try #require(Home(link: "ari://pair?host=192.168.2.243:8112&key=\(key)"))
+    #expect(home.board.url?.absoluteString == "http://192.168.2.243:8112/dashboard/data?fresh" && home.saved.timeoutInterval == 20)
+}

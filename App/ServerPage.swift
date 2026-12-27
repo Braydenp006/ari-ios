@@ -309,6 +309,7 @@ final class KeptPage: NSObject, ObservableObject {
         if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
         if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
         if said["open"] as? String == "talk" { Talk.shared.open() }
+        if page == .dashboard, said["open"] as? String == "inbox" { Ari.shared.page = .inbox }
         if page == .desktop, let what = said["talk"] as? String ?? (said["open"] as? String == "circle" ? "circle" : nil) { asked = what }
     }
 }
