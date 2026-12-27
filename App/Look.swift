@@ -25,10 +25,9 @@ struct LedgerButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font((slim ? Font.system(size: 15 * zoom) : .callout).weight(kind == .main ? .semibold : .medium))
-            .imageScale(slim ? .large : .medium)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .padding(.horizontal, slim ? 12 : 16)
+            .padding(.horizontal, slim ? 12 * zoom : 16)
             .frame(minWidth: slim ? 44 * zoom : nil, maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 * zoom : 44)
             .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
             .key(kind == .main ? .gold : .raise, edge: kind == .main ? .goldEdge : .edge, down: configuration.isPressed)
