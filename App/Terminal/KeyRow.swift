@@ -26,6 +26,7 @@ struct KeyRow: View {
         .padding(.vertical, 6)
         .background { Color.side.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+        .geometryGroup()   // it follows the keyboard as one piece
         .onAppear { keyboard = tab.console.isFirstResponder }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
@@ -53,7 +54,12 @@ struct KeyRow: View {
         // iOS's own button: with any other it asks every time whether pasting is fine
         PasteButton(payloadType: String.self) { texts in if let text = texts.first { Task { @MainActor in hit { tab.paste(text) } } } }
             .labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: 8)).controlSize(.small).tint(.raise).frame(height: 36)
-        Button { hit { if keyboard { tab.rest() } else { tab.focus() } } } label: { Image(systemName: keyboard ? "keyboard.chevron.compact.down" : "keyboard") }
+        Button { hit { if keyboard { tab.rest() } else { tab.focus() } } } label: {
+            ZStack {   // both are always there: a new picture would jump to where the row ends up, ahead of its button
+                Image(systemName: "keyboard").opacity(keyboard ? 0 : 1)
+                Image(systemName: "keyboard.chevron.compact.down").opacity(keyboard ? 1 : 0)
+            }
+        }
             .buttonStyle(TerminalKeyStyle()).accessibilityLabel(keyboard ? "Hide the keyboard" : "Show the keyboard")
         PopMenu(items: more, edge: .bottom) { Image(systemName: "ellipsis") }.buttonStyle(TerminalKeyStyle()).accessibilityLabel("More keys")
     }
