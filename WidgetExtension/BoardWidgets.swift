@@ -63,7 +63,7 @@ struct BoardNow: TimelineEntry {
 struct AllNow: TimelineEntry {
     let date: Date
     var board: Board?
-    var news: News?
+    var news: AriKit.News?
     var saved: Saved?
 }
 
@@ -129,7 +129,7 @@ struct SavedNews: TimelineProvider {
 }
 
 struct AllNews: TimelineProvider {
-    private static let example = AllNow(date: .now, board: BoardNow.example.board, news: News(needs: [.init(title: "Push the login fix", about: "Needs your OK")], coming: [.init(name: "Morning brief", at: Int(Date().timeIntervalSince1970) + 30000)]), saved: Saved(tokens: 3_500_000, runs: 28, rate: 85))
+    private static let example = AllNow(date: .now, board: BoardNow.example.board, news: AriKit.News(needs: [.init(title: "Push the login fix", about: "Needs your OK")], coming: [.init(name: "Morning brief", at: Int(Date().timeIntervalSince1970) + 30000)]), saved: Saved(tokens: 3_500_000, runs: 28, rate: 85))
     func placeholder(in _: Context) -> AllNow { Self.example }
     func getSnapshot(in context: Context, completion: @escaping (AllNow) -> Void) {
         if context.isPreview { return completion(Self.example) }
@@ -145,7 +145,7 @@ struct AllNews: TimelineProvider {
 
     private func look() async -> AllNow {
         async let board: Board? = ask(\.board)
-        async let news: News? = ask(\.news)
+        async let news: AriKit.News? = ask(\.news)
         async let saved: Saved? = ask(\.saved)
         return await AllNow(date: .now, board: board, news: news, saved: saved)
     }

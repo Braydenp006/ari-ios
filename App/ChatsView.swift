@@ -117,6 +117,7 @@ final class Chats: NSObject, ObservableObject {
         if let page = said["inside"] as? String, inside != page { inside = page }
         if let edge = (said["list"] as? NSNumber)?.doubleValue, let shade = (said["shade"] as? NSNumber)?.doubleValue, let ms = (said["ms"] as? NSNumber)?.doubleValue { list.move(to: edge, shade: shade, over: ms / 1000) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
+        if let title = said["approve"] as? String { Task { await Ari.shared.approve(titled: title) } }
         switch said["open"] as? String {
         case "talk": Talk.shared.open(in: open)
         case let name? where Ari.Page(rawValue: name)?.isSheet == false: Ari.shared.page = Ari.Page(rawValue: name)

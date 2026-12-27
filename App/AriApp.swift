@@ -222,6 +222,13 @@ final class Ari: ObservableObject {
         return try? JSONDecoder().decode(T.self, from: data)
     }
 
+    /// You tapped Merge or Discard in the chat's Changes window (chat/web/changes.js), which showed what it does. So Face ID comes right away, and says what for.
+    func approve(titled title: String) async {
+        await refresh()
+        guard let approval = approvals.last(where: { $0.title == title }) else { return }   // it's in the inbox too
+        await answer(approval, yes: true)
+    }
+
     func answer(_ approval: Approval, yes: Bool) async {
         guard let home else { return }
         do {
