@@ -21,13 +21,12 @@ enum TerminalSheet: Identifiable {
 
 /// The terminal: tabs, the screen, and the keys the iPhone's keyboard doesn't have.
 struct TerminalScreen: View {
-    let attach: (Data, String) async -> Void   // a picture and words, into the message box of the chats
     @ObservedObject private var all = Terminals.shared
     @State private var sheet: TerminalSheet?
     @State private var list = false        // the machines, from the left
+    @State private var pulled: CGFloat?    // how far your finger has them out, from 0 to 1
     @State private var asking = false      // the row where you ask Ari
     @State private var shown: String?      // what goes along with it
-    @State private var marking: Marking?
     @State private var picking = false
     @State private var photos = false
     @State private var picked: [PhotosPickerItem] = []
@@ -35,29 +34,18 @@ struct TerminalScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SectionBar(title: "Terminal", solid: true) {
-                HStack(spacing: 8) {
-                    Button { withAnimation(slide) { list = true } } label: { Image(systemName: "server.rack") }.accessibilityLabel("Your machines")
-                    PopMenu(items: adding, edge: .top) { Image(systemName: "plus") }.accessibilityLabel("Add a file")
-                    Button { circle() } label: { Image(systemName: "pencil.tip.crop.circle") }.accessibilityLabel("Circle something for Ari")
-                }
-            }
-            TabStrip(all: all) { withAnimation(slide) { list = true } }
-            if let tab = all.current {
-                TabBody(tab: tab, all: all, open: { sheet = $0 }, ask: { ask(about: $0) }).id(tab.id)
-                    .overlay {
-                        if let marking {
-                            MarkView(marking: marking) { picture in
-                                self.marking = nil
-                                Task {
-                                    Ari.shared.page = nil
-                                    await attach(picture, marking.about)
-                                }
-                            } close: { self.marking = nil }.id(marking.id)
-                        }
+            VStack(spacing: 0) {   // the part you can swipe on: the keys have their own swipes
+                SectionBar(title: "Terminal", solid: true) {
+                    HStack(spacing: 8) {
+                        Button { withAnimation(slide) { list = true } } label: { Image(systemName: "server.rack") }.accessibilityLabel("Your machines")
+                        PopMenu(items: adding, edge: .top) { Image(systemName: "plus") }.accessibilityLabel("Add a file")
                     }
-                if asking { askRow(tab) } else { KeyRow(tab: tab, all: all) { sheet = $0 } }
+                }
+                TabStrip(all: all) { withAnimation(slide) { list = true } }
+                if let tab = all.current { TabBody(tab: tab, all: all, open: { sheet = $0 }, ask: { ask(about: $0) }).id(tab.id) }
             }
+            .background { pull }
+            if let tab = all.current { if asking { askRow(tab) } else { KeyRow(tab: tab, all: all) { sheet = $0 } } }
         }
         .background(Color.ground)
         .overlay { drawer }
@@ -129,13 +117,6 @@ struct TerminalScreen: View {
         if let data { await tab.add(data, name: file.lastPathComponent) } else { all.say("\(file.lastPathComponent) couldn't be read. A folder has to be zipped first.") }
     }
 
-    private func circle() {
-        guard let console = all.current?.console, let box = console.superview else { return }
-        _ = console.resignFirstResponder()
-        let picture = UIGraphicsImageRenderer(bounds: box.bounds).image { _ in box.drawHierarchy(in: box.bounds, afterScreenUpdates: true) }
-        marking = Marking(picture: picture, about: "The terminal, \(all.current?.machine.map { "on \($0.name)" } ?? "on my phone"): ")
-    }
-
     private func choose(_ command: SavedCommand) {
         guard !command.blanks.isEmpty else { all.current?.put(command.command); return }
         Task { try? await Task.sleep(for: .milliseconds(400)); sheet = .fill(command) }   // the list goes first
@@ -169,19 +150,27 @@ struct TerminalScreen: View {
 
     // --- Over it ------------------------------------------------------------------------------------------------------
 
-    @ViewBuilder private var drawer: some View {
-        ZStack(alignment: .leading) {
-            if list {
-                Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { withAnimation(slide) { list = false } }.transition(.opacity).accessibilityLabel("Close the list").accessibilityAddTraits(.isButton)
+    /// The list and the shade behind it. Both follow your finger, like the list of chats does (chat/web/chat.js in Ari's own repo).
+    private var drawer: some View {
+        GeometryReader { screen in
+            let wide = min(320, screen.size.width * 0.84), out = pulled ?? (list ? 1 : 0)
+            ZStack(alignment: .leading) {
+                Color(red: 4 / 255, green: 8 / 255, blue: 6 / 255).opacity(0.62 * out).ignoresSafeArea()
+                    .onTapGesture { withAnimation(slide) { list = false } }
+                    .accessibilityLabel("Close the list").accessibilityAddTraits(.isButton)
                 MachineList(all: all, open: { sheet = $0 }) { withAnimation(slide) { list = false } }
-                    .frame(width: 310)
-                    .transition(still ? .opacity : .move(edge: .leading))
-                    .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.width < -50 { withAnimation(slide) { list = false } } })
+                    .frame(width: wide)
+                    .offset(x: (out - 1) * (wide + 60))   // past the edge, also on a phone held sideways
             }
+            .allowsHitTesting(list)
+            .accessibilityHidden(!list)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .overlay(alignment: .leading) {   // pulling it out from the edge
-            if !list { Color.clear.frame(width: 14).contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.width > 40 { withAnimation(slide) { list = true } } }).accessibilityHidden(true) }
+    }
+
+    /// Swiping right pulls the list out, swiping left puts it back. Not while text is selected, or under something that lies over the terminal.
+    private var pull: some View {
+        SidePull(open: list, enabled: { sheet == nil && Ari.shared.preview == nil && all.pasting == nil && all.link == nil && all.current?.console.getSelection()?.isEmpty != false }) { pulled = $0 } done: { out in
+            withAnimation(slide) { (list, pulled) = (out, nil) }
         }
     }
 

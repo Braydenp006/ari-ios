@@ -6,7 +6,7 @@ struct TryTerminal: View {
     static var wanted: Bool { ProcessInfo.processInfo.environment["ARI_TRY"] == "terminal" }
 
     var body: some View {
-        TerminalScreen { _, _ in }.task {
+        TerminalScreen().task {
             try? await Task.sleep(for: .seconds(3))
             guard let tab = Terminals.shared.current else { return }
             let console = tab.console

@@ -124,6 +124,7 @@ struct PreviewView: View {
                         .accessibilityAddTraits(version == i + 1 ? .isSelected : [])
                 }
             }
+            .padding(.bottom, 4)   // the edge under a button
         }
     }
 

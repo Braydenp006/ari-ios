@@ -221,7 +221,7 @@ struct MainView: View {
         case .dashboard: ServerPageView(title: "Dashboard", kept: .of(page, chats.home), ari: ari)
         case .studio: ServerPageView(title: "Studio", kept: .of(page, chats.home), ari: ari)
         case .study: ServerPageView(title: "Study", kept: .of(page, chats.home), ari: ari)
-        case .terminal: TerminalScreen { picture, about in await chats.attach(picture, about) }
+        case .terminal: TerminalScreen()
         case .arrange: EmptyView()
         }
     }

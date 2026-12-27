@@ -31,6 +31,7 @@ final class Chats: NSObject, ObservableObject {
     private var direct = UserDefaults.standard.bool(forKey: "ownChats")   // it was the last one here, so go there without loading Open WebUI first
     private var sizing: NSObjectProtocol?
     private var watching: NSKeyValueObservation?
+    private var holding: NSKeyValueObservation?
     private let saver = Saver()
 
     init(home: Home) {
@@ -48,6 +49,9 @@ final class Chats: NSObject, ObservableObject {
         web.backgroundColor = UIColor(Color.ground)
         watching = web.observe(\.url, options: [.initial, .new]) { [weak self] web, _ in
             Task { @MainActor in self?.moved() }
+        }
+        holding = web.scrollView.observe(\.contentOffset, options: .new) { [weak self] scroll, _ in   // iOS slides the page up for the keyboard, but this one makes room by itself
+            MainActor.assumeIsolated { if self?.own == true, scroll.contentOffset.y != 0 { scroll.contentOffset = .zero } }
         }
         sizing = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.resize() }

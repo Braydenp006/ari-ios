@@ -26,12 +26,16 @@ struct KeyRow: View {
         .padding(.vertical, 6)
         .background { Color.side.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+        .onAppear { keyboard = tab.console.isFirstResponder }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
         .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, _ in prefs.haptics }
     }
 
     @State private var pressed = 0
+    @State private var keyboard = false   // it's on screen
 
-    private func row(@ViewBuilder _ keys: () -> some View) -> some View { HStack(spacing: 5) { keys() }.frame(height: 40) }
+    private func row(@ViewBuilder _ keys: () -> some View) -> some View { HStack(spacing: 4) { keys() }.frame(height: 40) }
 
     @ViewBuilder private var main: some View {
         key("Esc") { tab.press(.escape) }
@@ -48,7 +52,9 @@ struct KeyRow: View {
         key("F_") { number = true; typing = true }.accessibilityLabel("Function key")
         // iOS's own button: with any other it asks every time whether pasting is fine
         PasteButton(payloadType: String.self) { texts in if let text = texts.first { Task { @MainActor in hit { tab.paste(text) } } } }
-            .labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: 8)).tint(.raise).frame(height: 36)
+            .labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: 8)).controlSize(.small).tint(.raise).frame(height: 36)
+        Button { hit { if keyboard { _ = tab.console.resignFirstResponder() } else { tab.focus() } } } label: { Image(systemName: keyboard ? "keyboard.chevron.compact.down" : "keyboard") }
+            .buttonStyle(TerminalKeyStyle()).accessibilityLabel(keyboard ? "Hide the keyboard" : "Show the keyboard")
         PopMenu(items: more, edge: .bottom) { Image(systemName: "ellipsis") }.buttonStyle(TerminalKeyStyle()).accessibilityLabel("More keys")
     }
 
@@ -59,7 +65,6 @@ struct KeyRow: View {
             let keys: [(String, TerminalKey)] = [("Home", .home), ("End", .end), ("Page up", .pageUp), ("Page down", .pageDown), ("Insert", .insert), ("Delete", .delete)]
             for (name, key) in keys { some.append(PopItem(name: name) { hit { tab.press(key) } }) }
         }
-        some.append(PopItem(name: "Hide the keyboard", image: "keyboard.chevron.compact.down") { _ = tab.console.resignFirstResponder() })
         return some
     }
 
@@ -95,7 +100,7 @@ private struct TerminalKeyStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundStyle(on ? Color.onGold : .ink)

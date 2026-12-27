@@ -114,7 +114,7 @@ final class ShareController: UIViewController {
                 guard let sent = try? await URLSession.shared.upload(for: place?.course.map { home.courseFile(nil, name: video.lastPathComponent, in: $0) } ?? home.share(nil, name: video.lastPathComponent, to: place?.chat, in: place?.folder), fromFile: video, delegate: progress) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
             } else if let course = place?.course {
-                guard let (data, name) = try await anyFile() else { throw Problem("That can't go in a course. Share a file.") }
+                guard let (data, name) = try await anyFile() else { throw Problem("That can't go in a topic. Share a file.") }
                 guard data.count <= 25_000_000 else { throw Problem("That's over 25 MB, which is too big to send from here. Add it in Study instead.") }
                 guard let sent = try? await URLSession.shared.data(for: home.courseFile(data, name: name, in: course)) else { throw Problem(CallProblem.unreachable.text) }
                 answer = sent.1
@@ -274,7 +274,7 @@ private struct PlacePicker: View {
             .overlay { RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(line) }
         List {
             rows("Something to fix, on a project's board", boards) { board = $0 }
-            rows("A course's files", courses) { pick(.inCourse($0)) }
+            rows("A study topic's files", courses) { pick(.inCourse($0)) }
             rows("New chat in a folder", folders) { pick(.inFolder($0)) }
             rows("Add to a chat", chats) { pick(.inChat($0)) }
         }

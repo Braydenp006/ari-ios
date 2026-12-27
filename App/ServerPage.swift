@@ -203,8 +203,11 @@ final class KeptPage: NSObject, ObservableObject {
         }
     }
 
-    /// The phone is short of memory: only the one on screen stays.
-    static func trim() { all = all.filter { $0.value.shown } }
+    /// The phone is short of memory: only the one on screen stays, and the one you left last.
+    static func trim() {
+        let last = all.values.filter { !$0.shown && $0.left != nil }.max { $0.left! < $1.left! }
+        all = all.filter { $0.value.shown || $0.value === last }
+    }
 
     let web: WKWebView
     @Published private(set) var failed = false
@@ -215,6 +218,7 @@ final class KeptPage: NSObject, ObservableObject {
     private var place: String?   // the part of the page to go to, such as a project
     private var views = 0   // coming straight back, the new view is there before the old one has gone
     private var shown: Bool { views > 0 }
+    private var left: Date?
     private var watching: NSKeyValueObservation?
     private var sizing: NSObjectProtocol?
     private var size = 0.0, pace = 0.0
@@ -267,6 +271,7 @@ final class KeptPage: NSObject, ObservableObject {
     func leave() {
         views -= 1
         guard !shown else { return }
+        left = Date()
         if page == .desktop { Ari.shared.full = false }
         web.evaluateJavaScript("window.ariGone?.()")
     }
