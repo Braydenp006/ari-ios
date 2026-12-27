@@ -19,14 +19,17 @@ struct LedgerButton: ButtonStyle {
     var wide = false
     var slim = false   // in a bar at the top: drawn lower, but a finger still gets 44 points
     @Environment(\.isEnabled) private var enabled
+    @AppStorage(TextSize.key) private var percent = 100.0
+    private var zoom: Double { TextSize.zoom(percent) }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.callout.weight(kind == .main ? .semibold : .medium))
+            .font((slim ? Font.system(size: 15 * zoom) : .callout).weight(kind == .main ? .semibold : .medium))
+            .imageScale(slim ? .large : .medium)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, slim ? 12 : 16)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 : 44)
+            .frame(minWidth: slim ? 44 * zoom : nil, maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 * zoom : 44)
             .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
             .key(kind == .main ? .gold : .raise, edge: kind == .main ? .goldEdge : .edge, down: configuration.isPressed)
             .contentShape(Rectangle().inset(by: slim ? -5 : 0))
@@ -48,12 +51,22 @@ struct TopBar<Left: View, Right: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             left.fixedSize()
-            Text(verbatim: title).font(.heading).lineLimit(1).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+            BarTitle(title: title).frame(maxWidth: .infinity, alignment: .leading)
             right.fixedSize()
         }
         .buttonStyle(.ledger(slim: true))
-        .padding(.horizontal)
+        .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+}
+
+/// The name in a bar at the top. Bars have the same sizes as the pages' (desktop/web/look.css and chat/web/chat.css in the ari repo), so they go by the percentage alone, like the pages do.
+private struct BarTitle: View {
+    let title: String
+    @AppStorage(TextSize.key) private var percent = 100.0
+
+    var body: some View {
+        Text(verbatim: title).font(.system(size: 22 * TextSize.zoom(percent), weight: .semibold, design: .serif)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -66,7 +79,7 @@ struct SectionBar<Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: title).font(.system(.title2, design: .serif).weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            BarTitle(title: title)
             Spacer(minLength: 8)
             extra.fixedSize()
             if talks { TalkButton() }
@@ -95,6 +108,7 @@ struct TalkButton: View {
 enum TextSize {
     static let key = "textSize", range = 75.0 ... 150.0
     static var now: Double { let n = UserDefaults.standard.double(forKey: key); return range.contains(n) ? n : 100 }
+    static func zoom(_ percent: Double) -> Double { range.contains(percent) ? percent / 100 : 1 }
     /// iOS has steps, not percents. At 100% it's two below the phone's own size, because that looked big.
     static func steps(_ percent: Double) -> Int { Int(((percent - 100) / 10).rounded()) - 2 }
 }
