@@ -70,12 +70,13 @@ public enum Remote {
 
     /// Goes on in tmux when it's there, so what runs survives a lost connection. It's a tmux of its own ("-L ari"), so your own sessions and settings of others stay as they are.
     /// Without tmux's second screen, what scrolls away is kept by the phone, and what scrolled away before comes first.
+    /// The mouse is off even when your own tmux.conf has it on: a swipe would start tmux's scroll mode, which ignores every letter until you're back at the bottom.
     public static func session(_ name: String, scrollback: Int = 2000) -> String {
         let name = name.filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
         return sh("""
         if command -v tmux >/dev/null 2>&1; then \
         tmux -L ari capture-pane -p -e -S -\(scrollback) -E -1 -t "=\(name):" 2>/dev/null; \
-        tmux -L ari start-server \\; set -g exit-empty off \\; set -g status off \\; set -g history-limit 20000 \\; set -g focus-events on \\; set -s escape-time 10 \\; set -g default-terminal tmux-256color \\; set -as terminal-overrides ",*:smcup@:rmcup@" 2>/dev/null; \
+        tmux -L ari start-server \\; set -g exit-empty off \\; set -g status off \\; set -g history-limit 20000 \\; set -g focus-events on \\; set -g mouse off \\; set -s escape-time 10 \\; set -g default-terminal tmux-256color \\; set -as terminal-overrides ",*:smcup@:rmcup@" 2>/dev/null; \
         exec tmux -L ari new-session -A -s "\(name)" \\; set -g exit-empty on; \
         fi; exec "${SHELL:-sh}" -l
         """)

@@ -99,6 +99,8 @@ final class SSHTests: XCTestCase {
         XCTAssertFalse(one.text.contains("\u{1B}[?1049h"), "tmux went to its own screen, so nothing scrolls back")
         let at = try await link.run(Remote.folder(of: name))
         XCTAssertEqual(String(decoding: at, as: UTF8.self).trimmingCharacters(in: .newlines), place.path)
+        let mouse = try await link.run("tmux -L ari show -gv mouse")
+        XCTAssertEqual(String(decoding: mouse, as: UTF8.self).trimmingCharacters(in: .newlines), "off", "a swipe would swallow what you type")
         link.close()
 
         link = try await open()

@@ -302,7 +302,7 @@ final class KeptPage: NSObject, ObservableObject {
         let now = TextSize.now
         guard size != now || pace != Pace.now else { return }
         (size, pace) = (now, Pace.now)
-        let script = "window.ariBuild = 24; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(page == .desktop ? 1 : now / 100)); \(Pace.script)"
+        let script = "window.ariBuild = 24; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
         web.configuration.userContentController.removeAllUserScripts()
         web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.evaluateJavaScript(script)

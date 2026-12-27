@@ -74,10 +74,12 @@ struct SectionBar<Extra: View>: View {
     let title: String
     var talks = true
     var solid = false   // nothing slides away under it
+    var back: (() -> Void)?   // an arrow before the name, like `backs` in desktop/web/bar.js
     @ViewBuilder let extra: Extra
 
     var body: some View {
         HStack(spacing: 8) {
+            if let back { Button(action: back) { Image(systemName: "chevron.left") }.accessibilityLabel("Back to your chats") }
             BarTitle(title: title)
             Spacer(minLength: 8)
             extra.fixedSize()

@@ -167,7 +167,7 @@ struct MainView: View {
     }
     private var foot: Double { (hasBar ? Self.barHeight - Self.lower : 0) + (calls ? Self.callHeight : 0) }
 
-    /// The chats and the sections: what's on the bar slides in from the side of its button, and what's in the list of chats comes up over the chats. Each is one piece (`geometryGroup`), or SwiftUI moves parts of it on their own.
+    /// The chats and the sections: what's on the bar slides in from the side of its button, and what's in the list of chats comes up over the chats, like the inbox and dashboard always do. Each is one piece (`geometryGroup`), or SwiftUI moves parts of it on their own.
     private var front: some View {
         ZStack {
             chat.padding(.bottom, chats.fills ? 0 : foot).ignoresSafeArea(.container, edges: chats.fills ? .vertical : [])
@@ -190,7 +190,8 @@ struct MainView: View {
         }
     }
 
-    private func rises(_ page: Ari.Page) -> Bool { BarItem(rawValue: page.rawValue).map(layout.list.contains) ?? false }
+    /// The inbox and dashboard are for a quick look from the chat, so they come up over it wherever their button is.
+    private func rises(_ page: Ari.Page) -> Bool { page == .inbox || page == .dashboard || BarItem(rawValue: page.rawValue).map(layout.list.contains) ?? false }
 
     /// Back down with your finger, from its top row: further down the page scrolls.
     private var pullDown: some View {

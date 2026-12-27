@@ -31,7 +31,7 @@ struct InboxView: View {
         .scrollContentBackground(.hidden)
         .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
         .refreshable { await ari.refresh() }
-        .safeAreaInset(edge: .top, spacing: 0) { SectionBar(title: "Inbox") { if !ari.notices.isEmpty { sorter } } }
+        .safeAreaInset(edge: .top, spacing: 0) { SectionBar(title: "Inbox", back: { ari.page = nil }) { if !ari.notices.isEmpty { sorter } } }
         .background(Color.ground)
     }
 

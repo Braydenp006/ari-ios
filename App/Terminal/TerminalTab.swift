@@ -33,6 +33,8 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     private let startAt: String?
     private var resets: [NSObjectProtocol] = []
     private var lining = false
+    private static var keyboard = false   // it's on screen
+    private var onLink = false   // where your finger went down
     private unowned let all: Terminals
 
     init(id: UUID = UUID(), name: String, machine: Machine?, folder: String? = nil, in all: Terminals) {
@@ -49,6 +51,8 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
         tap.delegate = self
         console.addGestureRecognizer(tap)
         resets = [
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Self.keyboard = true } },
+            NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Self.keyboard = false } },
             NotificationCenter.default.addObserver(forName: .terminalViewControlModifierReset, object: console, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.control = false } },
             NotificationCenter.default.addObserver(forName: .terminalViewMetaModifierReset, object: console, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.alt = false } },
         ]
@@ -232,7 +236,13 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
         focus()
     }
 
-    func focus() { if !console.isFirstResponder { _ = console.becomeFirstResponder() } }
+    /// Shows the keyboard. iOS can put it away and still say it's typing here, and asking again then does nothing, so it lets go first.
+    func focus() {
+        guard console.isFirstResponder else { _ = console.becomeFirstResponder(); return }
+        guard !Self.keyboard else { return }
+        _ = console.resignFirstResponder()
+        DispatchQueue.main.async { [console] in _ = console.becomeFirstResponder() }
+    }
     func rest() { if console.isFirstResponder { _ = console.resignFirstResponder() } }
     func interrupt() { send([3]) }
 
@@ -283,7 +293,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     func output(_ block: Block) -> String { console.text(block.output ..< (block.end ?? console.cursorRow + 1)) }
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
-        if state == .live, console.terminalInputStateSnapshot()?.mouseMode.sendButtonPress() == true { focus() }   // the program there wants the mouse, such as tmux. SwiftTerm then gives it the tap and leaves the keyboard away
+        if state == .live, !onLink { focus() }
         guard all.prefs.blocks, !isRemote else { return }
         let row = console.top + Int(tap.location(in: console).y / console.rowHeight)
         let hit = blocks.last { $0.end != nil && ($0.start ..< $0.end!).contains(row) }
@@ -391,4 +401,15 @@ extension TerminalTab: TerminalViewDelegate, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        onLink = console.linkRequest(at: touch.location(in: console)) != nil
+        return true
+    }
+
+    /// The tap that shows the keyboard does only that. SwiftTerm's own comes a moment later and would open its Paste menu at the cursor. A program that wants the mouse still gets it.
+    func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        guard let other = other as? UITapGestureRecognizer, other.view === console, other.numberOfTapsRequired == 1 else { return false }
+        return !Self.keyboard && !onLink && console.terminalInputStateSnapshot()?.mouseMode.sendButtonPress() != true
+    }
 }
