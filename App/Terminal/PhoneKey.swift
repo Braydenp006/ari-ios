@@ -9,6 +9,10 @@ enum PhoneKey {
     private static let file = URL.applicationSupportDirectory.appending(path: "terminal/key")   // means nothing outside this phone's chip
     private static var opened: LAContext?   // your face counts until you leave the app
 
+    #if DEBUG
+    static var test: SSHKey?   // a simulator has no security chip (TryTerminal.swift)
+    #endif
+
     static var exists: Bool { FileManager.default.fileExists(atPath: file.path) }
 
     static func make() throws {
@@ -24,6 +28,9 @@ enum PhoneKey {
 
     /// nil when there's no key yet, or Face ID didn't go through: then a password still works.
     static func unlock(_ why: String, keep: Bool) async -> SSHKey? {
+        #if DEBUG
+        if let test { return test }
+        #endif
         guard exists else { return nil }
         if keep, let opened, let key = try? key(opened) { return key }
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryCurrentSet], nil) else { return nil }

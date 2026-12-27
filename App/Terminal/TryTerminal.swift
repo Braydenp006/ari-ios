@@ -1,4 +1,6 @@
 #if DEBUG
+import AriSSH
+import CryptoKit
 import SwiftUI
 
 /// The check build opens this in a simulator (.github/workflows/app.yml): it types like the keyboard does and keeps what the screen says. It isn't in the real app.
@@ -22,6 +24,25 @@ struct TryTerminal: View {
                 }
                 if tab.busy { said += "STUCK \(line)\n"; keep(); break }
                 keep()
+            }
+            // Over SSH, to the Mac it runs on: it asks for the keyboard by itself, and what you type arrives
+            if let address = ProcessInfo.processInfo.environment["ARI_SSH"] {
+                let key = SSHKey(P256.Signing.PrivateKey())
+                PhoneKey.test = key
+                try? key.line("try").write(to: .documentsDirectory.appending(path: "key.pub"), atomically: true, encoding: .utf8)
+                _ = Terminals.shared.open(address: address)
+                if let there = Terminals.shared.current {
+                    for _ in 0 ..< 60 where there.state != .live {
+                        if case .trust? = there.question { there.answer("yes") }
+                        try? await Task.sleep(for: .milliseconds(250))
+                    }
+                    try? await Task.sleep(for: .seconds(2))
+                    said += "ssh \(there.state)\nssh focus \(there.console.isFirstResponder)\n"
+                    for letter in "echo ssh-$((6*7))" { there.console.insertText(String(letter)) }
+                    there.console.insertText("\n")
+                    try? await Task.sleep(for: .seconds(2))
+                    said += "ssh said:\n" + there.console.last(20) + "\n"
+                }
             }
             keep("---- done\n")
         }

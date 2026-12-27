@@ -17,10 +17,10 @@ struct ServerPageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if kept.failed {
+            if let why = kept.failed {
                 SectionBar(title: title) {}
                 VStack(spacing: 16) {
-                    Text(CallProblem.unreachable.text)
+                    Text(why).multilineTextAlignment(.center).padding(.horizontal)
                     Button("Try again") { kept.load() }.buttonStyle(.ledger(.main))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -192,11 +192,13 @@ final class KeptPage: NSObject, ObservableObject {
         return new
     }
 
+    /// Every page is a program of its own to iOS. A phone with 6 GB or less only gets the ones on the bar.
     static func warm(_ home: Home) {
         guard !warmed else { return }
         warmed = true
+        let bar = (UserDefaults.standard.string(forKey: "bar2").map(BarLayout.init(rawValue:)) ?? BarLayout()).bar.map(\.rawValue), all = ProcessInfo.processInfo.physicalMemory > 7_000_000_000
         Task {
-            for page in [Ari.Page.desktop, .dashboard, .studio, .settings, .study] {
+            for page in [Ari.Page.studio, .settings, .dashboard, .study, .desktop] where all || bar.contains(page.rawValue) {
                 try? await Task.sleep(for: .milliseconds(500))   // the chats come first
                 _ = of(page, home)
             }
@@ -210,8 +212,8 @@ final class KeptPage: NSObject, ObservableObject {
     }
 
     let web: WKWebView
-    @Published private(set) var failed = false
-    @Published private(set) var ready = false   // its first page is on screen, with shapes of its own from there
+    @Published private(set) var failed: String?   // why there's nothing to see
+    @Published private(set) var ready = false   // what it's about is on screen, not only grey shapes (desktop/web/bar.js says so)
     @Published var asked: String?   // what the desktop's own buttons want: circle, start, mute or end
     private let page: Ari.Page
     private let home: Home
@@ -219,6 +221,7 @@ final class KeptPage: NSObject, ObservableObject {
     private var views = 0   // coming straight back, the new view is there before the old one has gone
     private var shown: Bool { views > 0 }
     private var left: Date?
+    private var ends: [Date] = []   // when iOS ended it lately
     private var watching: NSKeyValueObservation?
     private var sizing: NSObjectProtocol?
     private var size = 0.0, pace = 0.0
@@ -245,12 +248,15 @@ final class KeptPage: NSObject, ObservableObject {
         load()
     }
 
-    func load() {
-        failed = false
+    func load() { load(ended: false) }
+
+    private func load(ended: Bool) {
+        failed = nil
         Task {
             var parts = URLComponents(url: page.url(home)!, resolvingAgainstBaseURL: false)!
             parts.fragment = place
-            if await Ari.shared.signInFast(web) { web.load(URLRequest(url: parts.url!)) } else { failed = true }
+            if ended { parts.query = "ended" }   // for the server's log (voice/desktop.py)
+            if await Ari.shared.signInFast(web) { web.load(URLRequest(url: parts.url!)) } else { failed = CallProblem.unreachable.text }
         }
     }
 
@@ -262,7 +268,7 @@ final class KeptPage: NSObject, ObservableObject {
 
     func appear() {
         views += 1
-        if failed { return load() }
+        if failed != nil { return load() }
         Task { _ = await Ari.shared.signInFast(web) }   // the server may have forgotten it
         web.evaluateJavaScript("window.ariBack?.()")
     }
@@ -304,6 +310,7 @@ final class KeptPage: NSObject, ObservableObject {
 
     private func hear(_ said: Any) {
         guard let said = said as? [String: Any] else { return }
+        if said["drawn"] as? Bool == true { ready = true }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
         if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
@@ -341,19 +348,24 @@ extension KeptPage: WKNavigationDelegate {
 
     func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = saver }
 
-    func webView(_: WKWebView, didCommit _: WKNavigation!) { ready = true }   // not when it has finished: that waits for every picture
-
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         place = nil
         tell(Talk.shared)
+        Task { try? await Task.sleep(for: .seconds(1.5)); ready = true }   // if it never says so, its own shapes or message are better than ours
         if !shown { web.evaluateJavaScript("window.ariGone?.()") }
     }
 
     func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
-        if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = true }
+        if (error as? URLError)?.code != .cancelled, (error as NSError).domain == NSURLErrorDomain { failed = CallProblem.unreachable.text }
     }
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
-        if shown { ready = false; load() } else { Self.all[page] = nil }   // iOS needed the memory
+        guard shown else { return Self.all[page] = nil }
+        // iOS needed the memory. The others go first, or it ends this one again as soon as it's back.
+        Self.all = Self.all.filter { $0.value === self }
+        ends = ends.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+        ready = false
+        guard ends.count < 4 else { ends = []; return failed = "iOS keeps closing this page because the phone is short of memory. Closing other apps helps." }
+        Task { try? await Task.sleep(for: .milliseconds(400 * (ends.count - 1))); load(ended: true) }
     }
 }

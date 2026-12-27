@@ -68,6 +68,7 @@ struct ArrangeBar: View {
                             }
                     } header: { Text(place.name).font(.heading) } footer: {
                         if place == .bar { Text(layout.full ? "That's as many as fit. Move one away to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim) }
+                        if place == .more, layout.more.isEmpty { Text("More is only on the bar when something is in here. It takes the place of one button.").foregroundStyle(Color.dim) }
                     }
                 }
             }
@@ -82,7 +83,7 @@ struct ArrangeBar: View {
             Label(item.name, systemImage: item.image)
             Spacer()
             PopMenu(items: BarLayout.Place.allCases.filter { $0 != place }.map { to in
-                PopItem(name: to.name, image: to.image, enabled: to != .bar || !layout.full) { withAnimation { layout.move(item, to: to) } }
+                PopItem(name: to.name, image: to.image, enabled: layout.fits(item, in: to)) { withAnimation { layout.move(item, to: to) } }
             }, edge: .trailing) { Image(systemName: "arrow.up.arrow.down").font(.callout).foregroundStyle(Color.dim).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Move \(item.name)")

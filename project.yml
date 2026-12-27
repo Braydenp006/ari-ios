@@ -79,6 +79,7 @@ targets:
           - CFBundleURLName: com.braydenp.ari
             CFBundleURLSchemes: [ari]
         UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true   # without it iOS holds every slide at 60 frames a second, also on a 120 Hz screen
         UIApplicationShortcutItems:   # holding the icon; App/QuickActions.swift runs them
           - {UIApplicationShortcutItemType: talk, UIApplicationShortcutItemTitle: Talk, UIApplicationShortcutItemIconSymbolName: waveform}
           - {UIApplicationShortcutItemType: scan, UIApplicationShortcutItemTitle: Scan a document, UIApplicationShortcutItemIconSymbolName: doc.viewfinder}

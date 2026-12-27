@@ -59,3 +59,50 @@ struct SidePull: UIViewRepresentable {
         func gestureRecognizer(_ mine: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { mine === pan && other is UIPanGestureRecognizer && other.view is UIScrollView }
     }
 }
+
+/// Pulls what's in front down with your finger, from its top row. Put it behind that. Like SidePull it's UIKit's own recognizer, so a page under your finger can't take the swipe first, and its buttons still work.
+struct DownPull: UIViewRepresentable {
+    let enabled: () -> Bool
+    let moved: (CGFloat) -> Void
+    let done: (Bool) -> Void   // true: away with it
+
+    func makeUIView(context _: Context) -> Place { Place() }
+    func updateUIView(_ place: Place, context _: Context) { place.now = self }
+    static func dismantleUIView(_ place: Place, coordinator _: ()) { place.leave() }
+
+    final class Place: UIView, UIGestureRecognizerDelegate {
+        var now: DownPull?
+        private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
+
+        override func willMove(toWindow new: UIWindow?) {
+            super.willMove(toWindow: new)
+            leave()
+            guard let new else { return }
+            pan.delegate = self
+            pan.maximumNumberOfTouches = 1
+            new.addGestureRecognizer(pan)
+        }
+
+        func leave() { pan.view?.removeGestureRecognizer(pan) }
+
+        @objc private func panned() {
+            guard let now else { return }
+            let down = max(0, pan.translation(in: window).y), speed = pan.velocity(in: window).y
+            switch pan.state {
+            case .began, .changed: now.moved(down)
+            case .ended: now.done(abs(speed) > 500 ? speed > 0 : down > 140)
+            case .cancelled, .failed: now.done(false)
+            default: break
+            }
+        }
+
+        override func gestureRecognizerShouldBegin(_ asked: UIGestureRecognizer) -> Bool {
+            guard asked === pan else { return super.gestureRecognizerShouldBegin(asked) }
+            guard let now, now.enabled(), let window, window.rootViewController?.presentedViewController == nil else { return false }
+            let way = pan.velocity(in: window)
+            return way.y > abs(way.x) * 1.4 && pan.location(in: window).y < window.safeAreaInsets.top + 60
+        }
+
+        func gestureRecognizer(_ mine: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { mine === pan && other is UIPanGestureRecognizer && other.view is UIScrollView }
+    }
+}

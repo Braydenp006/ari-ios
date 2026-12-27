@@ -53,7 +53,7 @@ struct KeyRow: View {
         // iOS's own button: with any other it asks every time whether pasting is fine
         PasteButton(payloadType: String.self) { texts in if let text = texts.first { Task { @MainActor in hit { tab.paste(text) } } } }
             .labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: 8)).controlSize(.small).tint(.raise).frame(height: 36)
-        Button { hit { if keyboard { _ = tab.console.resignFirstResponder() } else { tab.focus() } } } label: { Image(systemName: keyboard ? "keyboard.chevron.compact.down" : "keyboard") }
+        Button { hit { if tab.console.isFirstResponder { tab.rest() } else { tab.focus() } } } label: { Image(systemName: keyboard ? "keyboard.chevron.compact.down" : "keyboard") }
             .buttonStyle(TerminalKeyStyle()).accessibilityLabel(keyboard ? "Hide the keyboard" : "Show the keyboard")
         PopMenu(items: more, edge: .bottom) { Image(systemName: "ellipsis") }.buttonStyle(TerminalKeyStyle()).accessibilityLabel("More keys")
     }

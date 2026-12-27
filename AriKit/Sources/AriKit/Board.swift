@@ -50,6 +50,35 @@ public struct Board: Decodable, Equatable, Sendable {
     public func low(_ window: Plan.Window) -> Bool { (window.percent ?? 0) >= Double(full ?? 85) }
 }
 
+/// What needs you and what's next, from the same place.
+public struct News: Decodable, Equatable, Sendable {
+    public struct Need: Decodable, Equatable, Sendable {
+        public let title: String
+        public let about: String
+        public let chat: String?
+        public let where_: String?   // "inbox", or a place the dashboard knows
+
+        private enum CodingKeys: String, CodingKey { case title, about, chat, where_ = "where" }
+        public init(title: String, about: String, chat: String? = nil, where_: String? = nil) { (self.title, self.about, self.chat, self.where_) = (title, about, chat, where_) }
+
+        /// What a tap in a widget opens.
+        public var link: URL {
+            if let chat, let link = URL(string: "ari://chat/\(chat)"), Home.chat(inLink: link) != nil { return link }
+            return URL(string: where_ == "inbox" ? "ari://inbox" : where_ == "handoff" ? "ari://dashboard/handoff" : "ari://dashboard/now")!
+        }
+    }
+
+    public struct Next: Decodable, Equatable, Sendable {
+        public let name: String
+        public let at: Int
+        public init(name: String, at: Int) { (self.name, self.at) = (name, at) }
+    }
+
+    public let needs: [Need]
+    public let coming: [Next]
+    public init(needs: [Need], coming: [Next]) { (self.needs, self.coming) = (needs, coming) }
+}
+
 /// What handoff kept off Claude's plan, from voice/handoff_page.py.
 public struct Saved: Decodable, Equatable, Sendable {
     public let tokens: Int

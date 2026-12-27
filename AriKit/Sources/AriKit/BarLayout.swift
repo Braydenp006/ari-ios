@@ -1,18 +1,19 @@
 /// Every screen besides Chat that can have a button.
 public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, inbox, dashboard, study, scheduled, library, notes, archive }
 
-/// Where each of them is: on the bar, under More, or in the list of chats. Never in two places. Kept as "studio desktop|translate|inbox study".
+/// Where each of them is: on the bar, under More, or in the list of chats. Never in two places. Kept as "studio desktop|translate|inbox study|5".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public enum Place: CaseIterable, Sendable { case bar, more, list }
 
-    /// With Chat and More that makes six. More of them would be too small to hit.
-    public static let most = 4
+    /// With Chat that makes six. More of them would be too small to hit, so with something under More there's room for one less.
+    public static let most = 5
+    public var room: Int { more.isEmpty ? Self.most : Self.most - 1 }
 
     public private(set) var bar: [BarItem], more: [BarItem], list: [BarItem]
 
     public init() {
-        bar = [.studio, .terminal, .desktop, .settings]
-        more = [.translate]
+        bar = [.studio, .terminal, .desktop, .settings, .translate]
+        more = []
         list = [.inbox, .dashboard, .study, .scheduled, .library, .notes, .archive]
     }
 
@@ -26,23 +27,37 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
             parts[1].removeAll { $0 == .study }
             if !seen.contains(.terminal), parts[0].count < Self.most { parts[0].insert(.terminal, at: min(1, parts[0].count)) }
         }
+        let old = parts.count < 4
         parts += Array(repeating: [], count: max(0, 3 - parts.count))
-        bar = Array(parts[0].prefix(Self.most))
-        more = parts[0].dropFirst(Self.most) + parts[1]
+        if old, parts[1] == [.translate], parts[0].count < Self.most { (parts[0], parts[1]) = (parts[0] + parts[1], []) }   // up to build 42 it was the only thing under More
+        let fits = parts[1].isEmpty && parts[0].count <= Self.most ? Self.most : Self.most - 1
+        bar = Array(parts[0].prefix(fits))
+        more = parts[0].dropFirst(fits) + parts[1]
         list = parts[2]
         let usual = Self()
         for item in BarItem.allCases where !(bar + more + list).contains(item) {
-            if usual.list.contains(item) { list.append(item) } else { more.append(item) }
+            if usual.list.contains(item) { list.append(item) } else if bar.count < room { bar.append(item) } else { more.append(item) }
         }
+        if bar.count > room { more.insert(bar.removeLast(), at: 0) }
     }
 
-    public var rawValue: String { [bar, more, list].map { $0.map(\.rawValue).joined(separator: " ") }.joined(separator: "|") }
-    public var full: Bool { bar.count >= Self.most }
+    public var rawValue: String { [bar, more, list].map { $0.map(\.rawValue).joined(separator: " ") }.joined(separator: "|") + "|5" }
+    public var full: Bool { bar.count >= room }
 
     public subscript(place: Place) -> [BarItem] { place == .bar ? bar : place == .more ? more : list }
 
+    /// Is there room for it? Under More the bar loses a place, so the bar has to have one free, or be where it comes from.
+    public func fits(_ item: BarItem, in place: Place) -> Bool {
+        if self[place].contains(item) { return false }
+        switch place {
+        case .bar: return !full || more == [item] && bar.count < Self.most   // More goes when its last one leaves
+        case .more: return !more.isEmpty || bar.count < Self.most || bar.contains(item)
+        case .list: return true
+        }
+    }
+
     public mutating func move(_ item: BarItem, to place: Place) {
-        guard !self[place].contains(item), place != .bar || !full else { return }
+        guard fits(item, in: place) else { return }
         for part in [\Self.bar, \.more, \.list] { self[keyPath: part].removeAll { $0 == item } }
         switch place {
         case .bar: bar.append(item)

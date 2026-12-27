@@ -26,6 +26,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
 
     private(set) var shell: PhoneShell?
     private var link: SSHLink?, remote: SSHTerminal?
+    private var early: [UInt8] = []   // what the screen answered before `remote` was there: fish and tmux wait for that
     private var answered: ((String?) -> Void)?
     private var size = TerminalDimensions(cols: 80, rows: 24)
     private var attempt = 0
@@ -98,7 +99,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     func connect(_ machine: Machine) {
         attempt += 1
         let mine = attempt
-        state = .connecting
+        (state, early) = (.connecting, [])
         Task {
             let key = await PhoneKey.unlock("Opens \(machine.name) over SSH", keep: all.prefs.face == "once")
             do {
@@ -114,6 +115,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
                 })
                 guard mine == attempt else { return link.close() }
                 self.remote = remote
+                if !early.isEmpty { remote.send(early); early = [] }
                 remote.resize(columns: size.cols, rows: size.rows)
                 state = .live
                 all.used(machine)
@@ -191,7 +193,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
 
     // --- Typing -------------------------------------------------------------------------------------------------------
 
-    func send(_ bytes: [UInt8]) { if let shell { shell.input(bytes) } else { remote?.send(bytes) } }
+    func send(_ bytes: [UInt8]) { if let shell { shell.input(bytes) } else if let remote { remote.send(bytes) } else if state == .connecting { early += bytes } }
 
     func press(_ key: TerminalKey) {
         send(key.bytes(control: control, alt: alt, application: console.terminalInputStateSnapshot()?.applicationCursor == true))
@@ -230,7 +232,8 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
         focus()
     }
 
-    func focus() { _ = console.becomeFirstResponder() }
+    func focus() { if !console.isFirstResponder { _ = console.becomeFirstResponder() } }
+    func rest() { if console.isFirstResponder { _ = console.resignFirstResponder() } }
     func interrupt() { send([3]) }
 
     // --- Blocks -------------------------------------------------------------------------------------------------------
@@ -280,6 +283,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     func output(_ block: Block) -> String { console.text(block.output ..< (block.end ?? console.cursorRow + 1)) }
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        if state == .live, console.terminalInputStateSnapshot()?.mouseMode.sendButtonPress() == true { focus() }   // the program there wants the mouse, such as tmux. SwiftTerm then gives it the tap and leaves the keyboard away
         guard all.prefs.blocks, !isRemote else { return }
         let row = console.top + Int(tap.location(in: console).y / console.rowHeight)
         let hit = blocks.last { $0.end != nil && ($0.start ..< $0.end!).contains(row) }

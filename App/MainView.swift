@@ -34,6 +34,7 @@ struct MainView: View {
     /// What's in front of the chats now. It follows `ari.page` a moment later, once it's known which side to slide from.
     @State private var section: Ari.Page?
     @State private var forward = true
+    @State private var sunk: CGFloat = 0   // how far your finger has pulled it down
     @State private var typing = false   // the keyboard is up
     @Namespace private var pill
     @Environment(\.accessibilityReduceMotion) private var still
@@ -59,7 +60,7 @@ struct MainView: View {
         }
         .onChange(of: foot, initial: true) { _, now in chats.bar(now) }
         .onChange(of: phase) { chats.edge() }
-        .onChange(of: section) { chats.edge() }
+        .onChange(of: section) { Task { try? await Task.sleep(for: .milliseconds(500)); chats.edge() } }   // not while it slides: the page would lay itself out meanwhile
         .onChange(of: layout.list, initial: true) { _, now in chats.listing(now.map(\.rawValue)) }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in Task { try? await Task.sleep(for: .milliseconds(400)); chats.edge() } }
         .background(Color.ground)
@@ -72,6 +73,7 @@ struct MainView: View {
             Task {
                 try? await Task.sleep(for: .milliseconds(16))   // the one that leaves has to know the direction too, so the view is drawn with it first
                 guard ari.page == now else { return }
+                if now != nil { sunk = 0 }
                 withAnimation(still ? Animation.easeInOut(duration: 0.15) : Animation.ari) { section = now }
             }
         }
@@ -165,7 +167,7 @@ struct MainView: View {
     }
     private var foot: Double { (hasBar ? Self.barHeight - Self.lower : 0) + (calls ? Self.callHeight : 0) }
 
-    /// The chats and the sections, side by side: one goes out as the next comes in. Each is one piece (`geometryGroup`), or SwiftUI moves parts of it on their own.
+    /// The chats and the sections: what's on the bar slides in from the side of its button, and what's in the list of chats comes up over the chats. Each is one piece (`geometryGroup`), or SwiftUI moves parts of it on their own.
     private var front: some View {
         ZStack {
             chat.padding(.bottom, chats.fills ? 0 : foot).ignoresSafeArea(.container, edges: chats.fills ? .vertical : [])
@@ -177,16 +179,28 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, foot)
                     .background(Color.ground)
+                    .background { if rises(section) { pullDown } }
                     .geometryGroup()
+                    .offset(y: rises(section) ? sunk : 0)
                     .id(section)
-                    .transition(slide)
-                    .zIndex(1)
+                    .transition(rises(section) ? (still ? .opacity : .move(edge: .bottom)) : slide)
+                    .zIndex(rises(section) ? 2 : 1)
+                    .accessibilityAction(.escape) { ari.page = nil }
             }
         }
     }
 
-    /// Where the chats are while a section is in front: past the edge away from its button.
-    private var aside: CGFloat { still ? 0 : section.map { place($0) > 0 ? -1 : 1 } ?? 0 }
+    private func rises(_ page: Ari.Page) -> Bool { BarItem(rawValue: page.rawValue).map(layout.list.contains) ?? false }
+
+    /// Back down with your finger, from its top row: further down the page scrolls.
+    private var pullDown: some View {
+        DownPull(enabled: { ari.preview == nil && !typing }) { sunk = $0 } done: { gone in
+            if gone { ari.page = nil } else { withAnimation(still ? .easeInOut(duration: 0.15) : .ari) { sunk = 0 } }
+        }
+    }
+
+    /// Where the chats are while a section from the bar is in front: a little away from its button, under it. All the way out, iOS throws away what's drawn of them, and they'd come back in pieces.
+    private var aside: CGFloat { still ? 0 : section.map { rises($0) ? 0 : place($0) > 0 ? -0.3 : 0.3 } ?? 0 }
 
     private var slide: AnyTransition {
         still ? AnyTransition.opacity : AnyTransition.asymmetric(insertion: .move(edge: forward ? .trailing : .leading), removal: .move(edge: forward ? .leading : .trailing))
@@ -249,10 +263,12 @@ struct MainView: View {
             if !chats.own, section == nil {   // Open WebUI has no Talk button
                 Button { talk.open(in: chats.open) } label: { tab(on: false) { Image(systemName: "waveform") } }.accessibilityLabel("Talk")
             }
-            PopMenu(items: others) {
-                tab(on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "ellipsis") }
+            if !layout.more.isEmpty || !chats.fills {   // Open WebUI's list doesn't have our screens, so there they're here
+                PopMenu(items: others) {
+                    tab(on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "ellipsis") }
+                }
+                .accessibilityLabel("More")
             }
-            .accessibilityLabel("More")
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.dim)

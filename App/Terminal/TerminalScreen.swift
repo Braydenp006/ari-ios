@@ -37,11 +37,11 @@ struct TerminalScreen: View {
             VStack(spacing: 0) {   // the part you can swipe on: the keys have their own swipes
                 SectionBar(title: "Terminal", solid: true) {
                     HStack(spacing: 8) {
-                        Button { withAnimation(slide) { list = true } } label: { Image(systemName: "server.rack") }.accessibilityLabel("Your machines")
+                        Button { pullOut() } label: { Image(systemName: "server.rack") }.accessibilityLabel("Your machines")
                         PopMenu(items: adding, edge: .top) { Image(systemName: "plus") }.accessibilityLabel("Add a file")
                     }
                 }
-                TabStrip(all: all) { withAnimation(slide) { list = true } }
+                TabStrip(all: all) { pullOut() }
                 if let tab = all.current { TabBody(tab: tab, all: all, open: { sheet = $0 }, ask: { ask(about: $0) }).id(tab.id) }
             }
             .background { pull }
@@ -92,7 +92,7 @@ struct TerminalScreen: View {
             awake(true)
             Task {
                 try? await Task.sleep(for: .milliseconds(400))   // the page slides in first
-                if let tab = all.current, tab.state == .live, sheet == nil, !asking { tab.focus() }
+                if let tab = all.current, tab.state == .live, sheet == nil, !asking, !list { tab.focus() }
             }
         }
         .onDisappear { awake(false) }
@@ -100,6 +100,12 @@ struct TerminalScreen: View {
     }
 
     private var slide: Animation { still ? .easeInOut(duration: 0.15) : .ari }
+
+    /// The keyboard goes: it would lie over the machines.
+    private func pullOut() {
+        all.current?.rest()
+        withAnimation(slide) { list = true }
+    }
 
     /// The screen stays on while a machine is connected.
     private func awake(_ here: Bool) { UIApplication.shared.isIdleTimerDisabled = here && all.prefs.awake && all.current?.isRemote == true }
@@ -169,7 +175,7 @@ struct TerminalScreen: View {
 
     /// Swiping right pulls the list out, swiping left puts it back. Not while text is selected, or under something that lies over the terminal.
     private var pull: some View {
-        SidePull(open: list, enabled: { sheet == nil && Ari.shared.preview == nil && all.pasting == nil && all.link == nil && all.current?.console.getSelection()?.isEmpty != false }) { pulled = $0 } done: { out in
+        SidePull(open: list, enabled: { sheet == nil && Ari.shared.preview == nil && all.pasting == nil && all.link == nil && all.current?.console.getSelection()?.isEmpty != false }) { if pulled == nil, !list { all.current?.rest() }; pulled = $0 } done: { out in
             withAnimation(slide) { (list, pulled) = (out, nil) }
         }
     }
@@ -285,6 +291,9 @@ private struct TabBody: View {
             .animation(.easeOut(duration: 0.18), value: tab.chosen)
             .animation(.easeOut(duration: 0.18), value: all.answer?.id)
             .onChange(of: tab.asked) { open(.history) }
+            .onChange(of: tab.state) { _, now in
+                if now == .live, tab.isRemote, tab.console.window?.rootViewController?.presentedViewController == nil { tab.focus() }   // you're in, so you can type
+            }
     }
 
     private func actions(_ block: Block) -> some View {

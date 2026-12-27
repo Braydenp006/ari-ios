@@ -193,22 +193,31 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.bar == [.studio, .terminal, .desktop, .settings] && bar.more == [.translate] && BarLayout(rawValue: bar.rawValue) == bar)
+    #expect(bar.bar == [.studio, .terminal, .desktop, .settings, .translate] && bar.more.isEmpty && BarLayout(rawValue: bar.rawValue) == bar)
     bar.move(.study, to: .bar)   // full
+    bar.move(.study, to: .more)   // More would need a place too
     #expect(bar == BarLayout())
-    bar.move(.studio, to: .more)
+    bar.move(.studio, to: .more)   // it takes its own place
+    #expect(bar.bar == [.terminal, .desktop, .settings, .translate] && bar.more == [.studio] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
     bar.move(.library, to: .bar)
-    #expect(bar.rawValue == "terminal desktop settings library|translate studio|inbox dashboard study scheduled notes archive")
-    bar.order(.more, [.studio, .translate])
+    #expect(bar.more == [.studio] && !bar.bar.contains(.library))
+    var back = bar
+    back.move(.studio, to: .bar)   // More goes, so there's room
+    #expect(back.bar == [.terminal, .desktop, .settings, .translate, .studio] && back.more.isEmpty)
+    bar.move(.translate, to: .more)
+    bar.move(.library, to: .bar)
+    #expect(bar.rawValue == "terminal desktop settings library|studio translate|inbox dashboard study scheduled notes archive|5" && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.order(.more, [.translate, .studio])
     bar.order(.more, [.studio, .study])   // nothing gets lost or doubled
-    #expect(bar.more == [.studio, .translate])
-    // what build 23 kept: the terminal comes on the bar, and Study is only in the list
+    #expect(bar.more == [.translate, .studio])
+    // what older builds kept: the terminal comes on the bar, Study is only in the list, and Translate no longer sits alone under More
     #expect(BarLayout(rawValue: "studio desktop settings|translate study") == BarLayout())
+    #expect(BarLayout(rawValue: "studio terminal desktop settings|translate|inbox dashboard study scheduled library notes archive") == BarLayout())
     let own = BarLayout(rawValue: "desktop study|settings studio translate")
     #expect(own.bar == [.desktop, .terminal, .study] && own.more == [.settings, .studio, .translate])
-    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d"] {
-        let all = BarLayout.Place.allCases.flatMap { BarLayout(rawValue: odd)[$0] }
-        #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && BarLayout(rawValue: odd).bar.count <= BarLayout.most, "\(odd)")
+    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d", "studio terminal desktop settings translate|study||5", "studio terminal desktop settings inbox||study|5"] {
+        let layout = BarLayout(rawValue: odd), all = BarLayout.Place.allCases.flatMap { layout[$0] }
+        #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && layout.bar.count <= layout.room && BarLayout(rawValue: layout.rawValue) == layout, "\(odd)")
     }
 }
 
@@ -249,6 +258,12 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(saved == Saved(tokens: 3_521_070, runs: 28, rate: 85) && Saved.short(saved.tokens) == "3.5M")
     #expect(try JSONDecoder().decode(Saved.self, from: Data(#"{"totals": null, "savings": null}"#.utf8)) == Saved(tokens: 0, runs: 0, rate: 0))
     #expect([0, 999, 1000, 999_499, 999_500, 2_000_000_000].map(Saved.short) == ["0", "999", "1K", "999K", "1.0M", "2.0B"])
+}
+
+@Test func widgetsSayWhatNeedsYou() throws {
+    let id = "0d5c1f4e-1111-4222-8333-444455556666"
+    let got = try JSONDecoder().decode(News.self, from: Data(#"{"needs": [{"title": "Push", "about": "Needs your OK", "where": "inbox"}, {"title": "Fix it", "about": "x", "chat": "\#(id)"}, {"title": "2 branches", "about": "x", "where": "handoff"}, {"title": "Brief", "about": "x", "chat": "", "where": "scheduled"}], "coming": [{"name": "Brief", "at": 5}], "missing": [], "parts": ["needs"], "plans": 3}"#.utf8))
+    #expect(got.needs.map(\.link.absoluteString) == ["ari://inbox", "ari://chat/\(id)", "ari://dashboard/handoff", "ari://dashboard/now"] && got.coming == [.init(name: "Brief", at: 5)])
 }
 
 @Test func widgetsOpenATab() throws {

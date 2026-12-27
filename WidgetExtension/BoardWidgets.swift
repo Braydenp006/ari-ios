@@ -3,13 +3,22 @@ import AriKit
 import SwiftUI
 import WidgetKit
 
-/// The dashboard on the Home Screen: what's used of your plans, what's running, and what handoff saved. A tap opens that tab.
+/// The dashboard on the Home Screen: everything together, or only what's used of your plans, what's running, or what handoff saved. A tap opens that part.
+struct DashboardWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "com.braydenp.ari.dashboard", provider: AllNews()) { AllView(now: $0) }
+            .configurationDisplayName("Dashboard")
+            .description("What needs you, what's running, your plans, what's next and what handoff saved.")
+            .supportedFamilies([.systemMedium, .systemLarge])
+    }
+}
+
 struct UsageWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "com.braydenp.ari.usage", intent: ChoosePlan.self, provider: UsageNews()) { UsageView(now: $0) }
             .configurationDisplayName("Usage")
             .description("How much of your plans is used, the fullest first. Hold the widget and tap Edit to pick one plan.")
-            .supportedFamilies([.systemSmall, .systemMedium])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -18,7 +27,7 @@ struct RunningWidget: Widget {
         StaticConfiguration(kind: "com.braydenp.ari.running", provider: RunningNews()) { RunningView(now: $0) }
             .configurationDisplayName("Running now")
             .description("The agents at work, and for how long.")
-            .supportedFamilies([.systemSmall, .systemMedium])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
@@ -49,6 +58,13 @@ struct BoardNow: TimelineEntry {
     static let example = BoardNow(date: .now, board: Board(
         agents: [.init(name: "DeepSeek", what: "Find a train to the coast", since: Int(Date().timeIntervalSince1970) - 260), .init(name: "Neon", what: "Fix the login page", since: Int(Date().timeIntervalSince1970) - 900)],
         limits: [.init(name: "Claude", windows: [.init(label: "weekly", percent: 62, resets: 90000)]), .init(name: "Google AI Pro", windows: [.init(label: "5h", percent: 38, resets: 5000)]), .init(name: "Colab", windows: [.init(label: "units", percent: 13, resets: nil)])]))
+}
+
+struct AllNow: TimelineEntry {
+    let date: Date
+    var board: Board?
+    var news: News?
+    var saved: Saved?
 }
 
 struct SavedNow: TimelineEntry {
@@ -112,6 +128,29 @@ struct SavedNews: TimelineProvider {
     }
 }
 
+struct AllNews: TimelineProvider {
+    private static let example = AllNow(date: .now, board: BoardNow.example.board, news: News(needs: [.init(title: "Push the login fix", about: "Needs your OK")], coming: [.init(name: "Morning brief", at: Int(Date().timeIntervalSince1970) + 30000)]), saved: Saved(tokens: 3_500_000, runs: 28, rate: 85))
+    func placeholder(in _: Context) -> AllNow { Self.example }
+    func getSnapshot(in context: Context, completion: @escaping (AllNow) -> Void) {
+        if context.isPreview { return completion(Self.example) }
+        Task { completion(await look()) }
+    }
+
+    func getTimeline(in _: Context, completion: @escaping (Timeline<AllNow>) -> Void) {
+        Task {
+            let now = await look()
+            completion(Timeline(entries: [now], policy: again(now.board != nil)))
+        }
+    }
+
+    private func look() async -> AllNow {
+        async let board: Board? = ask(\.board)
+        async let news: News? = ask(\.news)
+        async let saved: Saved? = ask(\.saved)
+        return await AllNow(date: .now, board: board, news: news, saved: saved)
+    }
+}
+
 /// Asks the server again. iOS draws the widget anew after any button in it.
 struct LookAgain: AppIntent {
     static let title: LocalizedStringResource = "Refresh"
@@ -155,19 +194,28 @@ private struct UsageView: View {
             if plans.isEmpty {
                 Text("No numbers yet").font(.footnote).foregroundStyle(Color.dim)
             } else if plans.count == 1 {   // one plan: each of its limits
-                ForEach(Array(plans[0].windows.filter { $0.percent != nil }.sorted { $0.percent! > $1.percent! }.prefix(3).enumerated()), id: \.offset) { _, window in row(window.label, window, resets: family != .systemSmall) }
+                ForEach(Array(plans[0].windows.filter { $0.percent != nil }.sorted { $0.percent! > $1.percent! }.prefix(3).enumerated()), id: \.offset) { _, window in PlanRow(name: window.label, window: window, low: now.board?.low(window) == true, date: now.date, resets: family != .systemSmall) }
             } else {
-                ForEach(Array(plans.prefix(3).enumerated()), id: \.offset) { _, plan in if let top = plan.top { row(plan.name, top, resets: family != .systemSmall) } }
+                ForEach(Array(plans.prefix(family == .systemLarge ? 8 : 3).enumerated()), id: \.offset) { _, plan in if let top = plan.top { PlanRow(name: plan.name, window: top, low: now.board?.low(top) == true, date: now.date, resets: family != .systemSmall) } }
             }
         }
     }
+}
 
-    private func row(_ name: String, _ window: Board.Plan.Window, resets: Bool) -> some View {
-        let used = min(100, max(0, window.percent ?? 0)), low = now.board?.low(window) == true
-        return VStack(alignment: .leading, spacing: 3) {
+/// One limit and how full it is.
+private struct PlanRow: View {
+    let name: String
+    let window: Board.Plan.Window
+    let low: Bool
+    let date: Date
+    let resets: Bool
+
+    var body: some View {
+        let used = min(100, max(0, window.percent ?? 0))
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(name).foregroundStyle(Color.ink).lineLimit(1)
-                if resets, let left = window.resets, left > 0 { Text("resets \(now.date.addingTimeInterval(left), style: .relative)").foregroundStyle(Color.dim).lineLimit(1) }
+                if resets, let left = window.resets, left > 0 { Text("resets \(date.addingTimeInterval(left), style: .relative)").foregroundStyle(Color.dim).lineLimit(1) }
                 Spacer(minLength: 0)
                 Text("\(Int(used.rounded()))%").monospacedDigit().foregroundStyle(low ? Color.warning : .dim)
             }
@@ -188,22 +236,40 @@ private struct RunningView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let busy = now.board?.busy ?? [], most = family == .systemSmall ? 2 : 3
+        let busy = now.board?.busy ?? [], most = family == .systemSmall ? 2 : family == .systemLarge ? 7 : 3
         Tile(title: family == .systemSmall ? "Running" : "Running now", tab: "now", reached: now.board != nil) {
-            HStack(spacing: 6) {
-                Text(now.date, style: .time).foregroundStyle(Color.dim).accessibilityLabel("Checked at \(now.date.formatted(date: .omitted, time: .shortened))")
-                Button(intent: LookAgain()) { Image(systemName: "arrow.clockwise").padding(6).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-6).accessibilityLabel("Refresh")
-            }
+            Checked(date: now.date)
         } inside: {
             if busy.isEmpty { Text("Nothing is running").font(.footnote).foregroundStyle(Color.dim) }
             ForEach(Array(busy.prefix(most).enumerated()), id: \.offset) { _, agent in
-                if family != .systemSmall, let chat = URL(string: "ari://chat/\(agent.chat)"), Home.chat(inLink: chat) != nil { Link(destination: chat) { row(agent) } } else { row(agent) }
+                AgentRow(agent: agent, links: family != .systemSmall)
             }
             if busy.count > most { Text("and \(busy.count - most) more").font(.caption2).foregroundStyle(Color.dim) }
         }
     }
+}
 
-    private func row(_ agent: Board.Agent) -> some View {
+/// When it was, and a button to look again.
+private struct Checked: View {
+    let date: Date
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(date, style: .time).foregroundStyle(Color.dim).accessibilityLabel("Checked at \(date.formatted(date: .omitted, time: .shortened))")
+            Button(intent: LookAgain()) { Image(systemName: "arrow.clockwise").padding(6).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-6).accessibilityLabel("Refresh")
+        }
+    }
+}
+
+private struct AgentRow: View {
+    let agent: Board.Agent
+    let links: Bool
+
+    var body: some View {
+        if links, let chat = URL(string: "ari://chat/\(agent.chat)"), Home.chat(inLink: chat) != nil { Link(destination: chat) { row } } else { row }
+    }
+
+    private var row: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 Text(agent.name).font(.caption.weight(.semibold)).foregroundStyle(Color.gold).lineLimit(1)
@@ -234,5 +300,103 @@ private struct SavedView: View {
 
     private func facts(_ saved: Saved) -> String {
         [saved.dollars.map { "about $\(String(format: "%.2f", $0))" }, "\(saved.runs) runs", "\(saved.rate)% passed"].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// Everything together. What doesn't fit goes: a smaller phone has smaller widgets.
+private struct AllView: View {
+    let now: AllNow
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        Tile(title: "Dashboard", tab: "now", reached: now.board != nil || now.news != nil) { Checked(date: now.date) } inside: {
+            if family == .systemLarge {
+                ViewThatFits(in: .vertical) { large(needs: 3, agents: 3, plans: 4); large(needs: 2, agents: 2, plans: 3); large(needs: 1, agents: 2, plans: 3); large(needs: 1, agents: 1, plans: 2) }
+            } else {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        fact(now.news.map { "\($0.needs.count)" }, now.news?.needs.count == 1 ? "needs you" : "need you", hot: now.news?.needs.isEmpty == false, "ari://dashboard/now")
+                        fact(now.board.map { "\($0.busy.count)" }, "running", hot: false, "ari://dashboard/now")
+                        fact(now.saved.map { Saved.short($0.tokens) }, "saved", hot: false, "ari://dashboard/handoff")
+                    }
+                    .frame(maxWidth: 112, alignment: .leading)
+                    Link(destination: URL(string: "ari://dashboard/usage")!) { VStack(spacing: 7) { plans(3, resets: false) } }
+                }
+            }
+        }
+    }
+
+    private func fact(_ number: String?, _ what: String, hot: Bool, _ link: String) -> some View {
+        Link(destination: URL(string: link)!) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(number ?? "?").font(.system(.title3, design: .serif).weight(.semibold)).monospacedDigit().foregroundStyle(hot ? Color.warning : .gold)
+                Text(what).font(.caption).foregroundStyle(Color.ink)
+            }
+            .lineLimit(1)
+        }
+    }
+
+    private func large(needs: Int, agents: Int, plans most: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            part("Needs you", "now", more: (now.news?.needs.count ?? 0) - needs) {
+                if let all = now.news?.needs {
+                    if all.isEmpty { quiet("Nothing right now") }
+                    ForEach(Array(all.prefix(needs).enumerated()), id: \.offset) { _, need in
+                        Link(destination: need.link) {
+                            HStack(spacing: 6) {
+                                Text(verbatim: need.title).foregroundStyle(Color.ink).privacySensitive()
+                                Spacer(minLength: 0)
+                                Text(verbatim: need.about).foregroundStyle(Color.warning)
+                            }
+                            .font(.caption).lineLimit(1)
+                        }
+                    }
+                } else { quiet("Can't tell right now") }
+            }
+            part("Running now", "now", more: (now.board?.busy.count ?? 0) - agents) {
+                if now.board?.busy.isEmpty != false { quiet(now.board == nil ? "Can't tell right now" : "Nothing is running") }
+                ForEach(Array((now.board?.busy ?? []).prefix(agents).enumerated()), id: \.offset) { _, agent in AgentRow(agent: agent, links: true) }
+            }
+            part("Plans", "usage", more: 0) { plans(most, resets: true) }
+            HStack(alignment: .top) {
+                if let next = now.news?.coming.first {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Next").foregroundStyle(Color.dim)
+                        Text("\(next.name), \(Date(timeIntervalSince1970: TimeInterval(next.at)), format: .dateTime.weekday().hour().minute())").foregroundStyle(Color.ink).lineLimit(1).privacySensitive()
+                    }
+                }
+                Spacer(minLength: 8)
+                if let saved = now.saved {
+                    Link(destination: URL(string: "ari://dashboard/handoff")!) {
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("Handoff saved").foregroundStyle(Color.dim)
+                            Text("\(Saved.short(saved.tokens)) tokens").foregroundStyle(Color.gold)
+                        }
+                    }
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    private func part(_ name: String, _ tab: String, more: Int, @ViewBuilder _ inside: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Link(destination: URL(string: "ari://dashboard/\(tab)")!) {
+                HStack {
+                    Text(name).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(Color.gold)
+                    Spacer(minLength: 0)
+                    if more > 0 { Text("\(more) more").font(.caption2).foregroundStyle(Color.dim) }
+                }
+            }
+            inside()
+        }
+    }
+
+    private func quiet(_ words: String) -> some View { Text(words).font(.caption).foregroundStyle(Color.dim) }
+
+    @ViewBuilder private func plans(_ most: Int, resets: Bool) -> some View {
+        let all = now.board?.plans(nil) ?? []
+        if all.isEmpty { quiet("No numbers yet") }
+        ForEach(Array(all.prefix(most).enumerated()), id: \.offset) { _, plan in if let top = plan.top { PlanRow(name: plan.name, window: top, low: now.board?.low(top) == true, date: now.date, resets: resets) } }
     }
 }

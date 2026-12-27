@@ -9,6 +9,7 @@ struct AriWidgets: WidgetBundle {
         CallWidget()
         CommitsWidget()
         WaitingWidget()
+        DashboardWidget()
         UsageWidget()
         RunningWidget()
         SavedWidget()
