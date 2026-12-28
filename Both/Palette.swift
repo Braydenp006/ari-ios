@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Ledger in pine: green-black and pale gold, with soft buttons. Styli is warm brown; this one is meant to differ. The values are in docs/iphone-app.md in the ari repo, and the same as the web pages'.
+/// Ledger in pine: green-black and pale gold, with flat buttons. Styli is warm brown; this one is meant to differ. The values are in docs/iphone-app.md in the ari repo, and the same as the web pages'.
 extension Color {
     static let ground = Color(red: 0.051, green: 0.082, blue: 0.071)
     static let side = Color(red: 0.078, green: 0.125, blue: 0.106)    // cards and the bar
@@ -21,16 +21,11 @@ extension RoundedRectangle {
 }
 
 extension View {
-    /// A soft button: a slight fade from light to dark, and a blurred shadow. Pressed, it shrinks a little.
+    /// A flat button: one step lighter than what's behind it, without a shadow. Pressed, it shrinks a little and lightens.
     func key(_ face: Color, in shape: RoundedRectangle = .control, down: Bool = false) -> some View {
-        background {
-            shape.fill(face)
-                .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
-                .shadow(color: .black.opacity(0.2), radius: 6, y: 4)
-            shape.fill(LinearGradient(colors: [.white.opacity(0.09), .clear, .black.opacity(0.1)], startPoint: .top, endPoint: .bottom))
-        }
-        .brightness(down ? -0.04 : 0)
-        .scaleEffect(down ? 0.97 : 1)
+        background { shape.fill(face) }
+            .brightness(down ? 0.06 : 0)
+            .scaleEffect(down ? 0.96 : 1)
     }
 
     func card() -> some View { padding(14).frame(maxWidth: .infinity, alignment: .leading).key(.side, in: .card) }
