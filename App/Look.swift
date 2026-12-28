@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// The colours, shapes and keycaps are in Both/Palette.swift, because the widgets use them too.
+// The colours, shapes and buttons are in Both/Palette.swift, because the widgets use them too.
 
 extension Font {
     static let heading = Font.system(.headline, design: .serif)
@@ -11,7 +11,7 @@ extension Animation {
     static var ari: Animation { .spring(duration: 0.38, bounce: 0.06).speed(Pace.now) }
 }
 
-/// `main` is the gold button. All of them go down when you press them.
+/// `main` is the gold button. All of them shrink a little when you press them.
 struct LedgerButton: ButtonStyle {
     enum Kind { case main, plain, danger }
 
@@ -30,7 +30,7 @@ struct LedgerButton: ButtonStyle {
             .padding(.horizontal, slim ? 12 * zoom : 16)
             .frame(minWidth: slim ? 44 * zoom : nil, maxWidth: wide ? .infinity : nil, minHeight: slim ? 34 * zoom : 44)
             .foregroundStyle(kind == .main ? Color.onGold : kind == .danger ? .warning : .ink)
-            .key(kind == .main ? .gold : .raise, edge: kind == .main ? .goldEdge : .edge, down: configuration.isPressed)
+            .key(kind == .main ? .gold : .raise, down: configuration.isPressed)
             .contentShape(Rectangle().inset(by: slim ? -5 : 0))
             .opacity(enabled ? 1 : 0.4)
             .animation(.easeOut(duration: 0.09), value: configuration.isPressed)

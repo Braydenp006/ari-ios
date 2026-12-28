@@ -111,7 +111,7 @@ private struct TerminalKeyStyle: ButtonStyle {
             .minimumScaleFactor(0.7)
             .foregroundStyle(on ? Color.onGold : .ink)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .key(on ? .gold : .raise, edge: on ? .goldEdge : .edge, in: RoundedRectangle(cornerRadius: 8), height: 2, down: configuration.isPressed)
+            .key(on ? .gold : .raise, in: RoundedRectangle(cornerRadius: 8), down: configuration.isPressed)
             .contentShape(Rectangle())
     }
 }
@@ -127,7 +127,7 @@ private struct ArrowKey: View {
             .font(.system(size: 15))
             .foregroundStyle(way == nil ? Color.ink : .gold)
             .frame(maxWidth: .infinity, minHeight: 34)
-            .key(.raise, in: RoundedRectangle(cornerRadius: 8), height: 2, down: way != nil)
+            .key(.raise, in: RoundedRectangle(cornerRadius: 8), down: way != nil)
             .contentShape(Rectangle().inset(by: -6))
             .gesture(DragGesture(minimumDistance: 0).onChanged { moved($0.translation) }.onEnded { _ in stop() })
             .onDisappear(perform: stop)

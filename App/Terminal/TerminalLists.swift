@@ -204,7 +204,7 @@ struct PastCommandsView: View {
                     .buttonStyle(.plain)
                     .swipeActions {
                         if !tab.isRemote { Button("Forget", role: .destructive) { all.forget(line) } }
-                        Button("Save") { all.saved.append(SavedCommand(name: "", command: line)); all.say("It's under Saved commands.") }.tint(.goldEdge)
+                        Button("Save") { all.saved.append(SavedCommand(name: "", command: line)); all.say("It's under Saved commands.") }.tint(.deepGold)
                     }
                     .listRowBackground(Color.ground).listRowSeparatorTint(.line)
             }
@@ -244,7 +244,7 @@ struct SavedCommandsView: View {
                         .buttonStyle(.plain)
                         .swipeActions {
                             Button("Delete", role: .destructive) { all.saved.removeAll { $0.id == one.id } }
-                            Button("Edit") { editing = one }.tint(.goldEdge)
+                            Button("Edit") { editing = one }.tint(.deepGold)
                         }
                         .listRowBackground(Color.ground).listRowSeparatorTint(.line)
                     }
@@ -331,7 +331,7 @@ struct RemoteFilesView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(fetching != nil)
-                .swipeActions { Button("Path") { tab.put(TerminalText.quoted(path(file))); dismiss() }.tint(.goldEdge) }
+                .swipeActions { Button("Path") { tab.put(TerminalText.quoted(path(file))); dismiss() }.tint(.deepGold) }
                 .listRowBackground(Color.ground).listRowSeparatorTint(.line)
             }
             .listStyle(.plain).scrollContentBackground(.hidden)

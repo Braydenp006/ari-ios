@@ -193,29 +193,29 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.bar == [.studio, .terminal, .desktop, .settings, .translate] && bar.more.isEmpty && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.move(.study, to: .bar)   // full
-    bar.move(.study, to: .more)   // More would need a place too
+    #expect(bar.bar == [.studio, .study, .terminal, .desktop] && bar.more == [.settings, .translate] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.move(.library, to: .bar)   // full
     #expect(bar == BarLayout())
+    bar.move(.settings, to: .list)
+    bar.move(.translate, to: .bar)   // More goes, so there's room
+    #expect(bar.bar == [.studio, .study, .terminal, .desktop, .translate] && bar.more.isEmpty && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.move(.library, to: .more)   // More would need a place too
+    #expect(bar.more.isEmpty)
     bar.move(.studio, to: .more)   // it takes its own place
-    #expect(bar.bar == [.terminal, .desktop, .settings, .translate] && bar.more == [.studio] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.move(.library, to: .bar)
-    #expect(bar.more == [.studio] && !bar.bar.contains(.library))
-    var back = bar
-    back.move(.studio, to: .bar)   // More goes, so there's room
-    #expect(back.bar == [.terminal, .desktop, .settings, .translate, .studio] && back.more.isEmpty)
+    #expect(bar.bar == [.study, .terminal, .desktop, .translate] && bar.more == [.studio] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
     bar.move(.translate, to: .more)
     bar.move(.library, to: .bar)
-    #expect(bar.rawValue == "terminal desktop settings library|studio translate|inbox dashboard study scheduled notes archive|5" && BarLayout(rawValue: bar.rawValue) == bar)
+    #expect(bar.rawValue == "study terminal desktop library|studio translate|inbox dashboard scheduled notes archive settings|6")
     bar.order(.more, [.translate, .studio])
     bar.order(.more, [.studio, .study])   // nothing gets lost or doubled
     #expect(bar.more == [.translate, .studio])
-    // what older builds kept: the terminal comes on the bar, Study is only in the list, and Translate no longer sits alone under More
-    #expect(BarLayout(rawValue: "studio desktop settings|translate study") == BarLayout())
-    #expect(BarLayout(rawValue: "studio terminal desktop settings|translate|inbox dashboard study scheduled library notes archive") == BarLayout())
-    let own = BarLayout(rawValue: "desktop study|settings studio translate")
-    #expect(own.bar == [.desktop, .terminal, .study] && own.more == [.settings, .studio, .translate])
-    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d", "studio terminal desktop settings translate|study||5", "studio terminal desktop settings inbox||study|5"] {
+    // what older builds kept: Study comes on the bar, Settings and Translate go under More, and the rest stays
+    for old in ["studio terminal desktop settings translate||inbox dashboard study scheduled library notes archive|5", "studio terminal desktop settings|translate|inbox dashboard study scheduled library notes archive"] {
+        #expect(BarLayout(rawValue: old) == BarLayout(), "\(old)")
+    }
+    let own = BarLayout(rawValue: "terminal library studio settings|translate desktop|inbox study dashboard scheduled notes archive|5")
+    #expect(own.bar == [.terminal, .library, .studio, .study] && own.more == [.settings, .translate, .desktop])
+    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d", "studio terminal desktop settings translate|study||5", "studio terminal desktop settings inbox||study|5", "|||6", "studio||study|6"] {
         let layout = BarLayout(rawValue: odd), all = BarLayout.Place.allCases.flatMap { layout[$0] }
         #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && layout.bar.count <= layout.room && BarLayout(rawValue: layout.rawValue) == layout, "\(odd)")
     }

@@ -123,7 +123,7 @@ private struct CallView: View {
             Spacer(minLength: 0)
             Button(intent: CallMe()) {
                 Label("Call me", systemImage: "phone.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Color.onGold).frame(maxWidth: .infinity, minHeight: 40)
-                    .key(.gold, edge: .goldEdge)
+                    .key(.gold)
             }
             .buttonStyle(.plain)
             .padding(.bottom, 3)

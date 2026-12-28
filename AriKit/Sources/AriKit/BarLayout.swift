@@ -1,7 +1,7 @@
 /// Every screen besides Chat that can have a button.
 public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, inbox, dashboard, study, scheduled, library, notes, archive }
 
-/// Where each of them is: on the bar, under More, or in the list of chats. Never in two places. Kept as "studio desktop|translate|inbox study|5".
+/// Where each of them is: on the bar, under More, or in the list of chats. Never in two places. Kept as "studio study|settings|inbox|6".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public enum Place: CaseIterable, Sendable { case bar, more, list }
 
@@ -12,9 +12,9 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public private(set) var bar: [BarItem], more: [BarItem], list: [BarItem]
 
     public init() {
-        bar = [.studio, .terminal, .desktop, .settings, .translate]
-        more = []
-        list = [.inbox, .dashboard, .study, .scheduled, .library, .notes, .archive]
+        bar = [.studio, .study, .terminal, .desktop]
+        more = [.settings, .translate]
+        list = [.inbox, .dashboard, .scheduled, .library, .notes, .archive]
     }
 
     /// Anything unknown or double is left out, and what's missing goes where it usually is.
@@ -23,25 +23,24 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
         var parts = rawValue.split(separator: "|", omittingEmptySubsequences: false).map { part in
             part.split(separator: " ").compactMap { BarItem(rawValue: String($0)) }.filter { seen.insert($0).inserted }
         }
-        if parts.count == 2 {   // from before the terminal, when Study was under More and in the list too
-            parts[1].removeAll { $0 == .study }
-            if !seen.contains(.terminal), parts[0].count < Self.most { parts[0].insert(.terminal, at: min(1, parts[0].count)) }
-        }
-        let old = parts.count < 4
         parts += Array(repeating: [], count: max(0, 3 - parts.count))
-        if old, parts[1] == [.translate], parts[0].count < Self.most { (parts[0], parts[1]) = (parts[0] + parts[1], []) }   // up to build 42 it was the only thing under More
+        if !rawValue.hasSuffix("|6") {   // up to build 51 Study was in the list, and Settings and Translate on the bar. The rest stays where it was put
+            for i in 0 ..< 3 { parts[i].removeAll { [.study, .settings, .translate].contains($0) } }
+            parts[0].insert(.study, at: parts[0].firstIndex(of: .studio).map { $0 + 1 } ?? 0)
+            parts[1] = [.settings, .translate] + parts[1]
+        }
         let fits = parts[1].isEmpty && parts[0].count <= Self.most ? Self.most : Self.most - 1
         bar = Array(parts[0].prefix(fits))
         more = parts[0].dropFirst(fits) + parts[1]
         list = parts[2]
         let usual = Self()
         for item in BarItem.allCases where !(bar + more + list).contains(item) {
-            if usual.list.contains(item) { list.append(item) } else if bar.count < room { bar.append(item) } else { more.append(item) }
+            if usual.list.contains(item) { list.append(item) } else if usual.more.contains(item) { more.append(item) } else if bar.count < room { bar.append(item) } else { more.append(item) }
         }
         if bar.count > room { more.insert(bar.removeLast(), at: 0) }
     }
 
-    public var rawValue: String { [bar, more, list].map { $0.map(\.rawValue).joined(separator: " ") }.joined(separator: "|") + "|5" }
+    public var rawValue: String { [bar, more, list].map { $0.map(\.rawValue).joined(separator: " ") }.joined(separator: "|") + "|6" }
     public var full: Bool { bar.count >= room }
 
     public subscript(place: Place) -> [BarItem] { place == .bar ? bar : place == .more ? more : list }
