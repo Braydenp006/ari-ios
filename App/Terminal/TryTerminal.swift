@@ -40,7 +40,7 @@ struct TryTerminal: View {
                     said += "ssh \(there.state)\nssh focus \(there.console.isFirstResponder)\n"
                     for letter in "echo ssh-$((6*7))" { there.console.insertText(String(letter)) }
                     there.console.insertText("\n")
-                    try? await Task.sleep(for: .seconds(2))
+                    for _ in 0 ..< 80 where !there.console.last(20).contains("ssh-42") { try? await Task.sleep(for: .milliseconds(250)) }   // a slow Mac's shell is still starting
                     said += "ssh said:\n" + there.console.last(20) + "\n"
                 }
             }
