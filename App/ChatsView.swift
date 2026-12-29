@@ -86,6 +86,8 @@ final class Chats: NSObject, ObservableObject {
         }
     }
 
+    deinit { if let sizing { NotificationCenter.default.removeObserver(sizing) } }
+
     private var start: URL { direct ? home.ownChats : home.chats }
 
     /// Back to the chats from another page here, such as Studio or the study cards.
@@ -234,6 +236,8 @@ extension Chats: WKNavigationDelegate, WKUIDelegate {
             try? await Task.sleep(for: .seconds(2))   // Ari's own screen says so itself, sometimes only after this
             guard page == pages, !own else { return }
             fills = false
+            try? await Task.sleep(for: .seconds(10))   // on a slow connection it may still come, and this is remembered
+            guard page == pages, !own else { return }
             if home.isChats(web.url), ["", "/"].contains(web.url?.path ?? "") || open != nil {   // Open WebUI stayed: it's the main one here
                 direct = false
                 UserDefaults.standard.set(false, forKey: "ownChats")

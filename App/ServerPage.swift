@@ -249,6 +249,8 @@ final class KeptPage: NSObject, ObservableObject {
         load()
     }
 
+    deinit { if let sizing { NotificationCenter.default.removeObserver(sizing) } }
+
     func load() { load(ended: false) }
 
     private func load(ended: Bool) {

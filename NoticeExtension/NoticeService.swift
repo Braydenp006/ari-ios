@@ -18,7 +18,7 @@ final class NoticeService: UNNotificationServiceExtension {
             content.body = notice.message
             guard let preview = PreviewID(notice.open) else { return deliver(content) }
             self.asking = URLSession.shared.dataTask(with: home.thumbnail(of: preview)) { data, answer, _ in
-                let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(id).jpg")
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
                 if let data, (answer as? HTTPURLResponse)?.statusCode == 200, (try? data.write(to: file)) != nil,
                    let picture = try? UNNotificationAttachment(identifier: "picture", url: file) { content.attachments = [picture] }
                 deliver(content)

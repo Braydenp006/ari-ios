@@ -59,7 +59,11 @@ struct MainView: View {
             }
         }
         .onChange(of: foot, initial: true) { _, now in chats.bar(now) }
-        .onChange(of: phase) { chats.edge() }
+        .onChange(of: phase) { _, now in
+            if now == .background { typing = false }   // iOS takes the keyboard away then, without always saying so
+            chats.edge()
+        }
+        .onAppear { UIDevice.current.beginGeneratingDeviceOrientationNotifications() }   // or it never says that you turned the phone
         .onChange(of: section) { Task { try? await Task.sleep(for: .milliseconds(500)); chats.edge() } }   // not while it slides: the page would lay itself out meanwhile
         .onChange(of: layout.list, initial: true) { _, now in chats.listing(now.map(\.rawValue)) }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in Task { try? await Task.sleep(for: .milliseconds(400)); chats.edge() } }
@@ -95,7 +99,7 @@ struct MainView: View {
         }
         .onChange(of: talk.isOn) { _, on in
             chats.talking(on)
-            if !on, let chat = talk.chat { chats.show(chat) }   // what was said is in the chat now
+            if !on, let chat = talk.chat, chats.open == nil || chats.open == chat { chats.show(chat) }   // what was said is in the chat now. Another one you opened meanwhile stays
         }
         .onChange(of: ari.offline) { _, why in
             if why == nil, chats.failed { chats.retry() }   // it's back
