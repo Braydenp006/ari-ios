@@ -163,7 +163,7 @@ struct MainView: View {
     /// Ari's own screen slides its list over the bar. Open WebUI has a row of its own there, so the bar goes.
     private var hasBar: Bool { section == nil ? chats.failed || chats.fills || !chats.sidebar : !ari.full && !typing }
     private var hasFoot: Bool { calls || hasBar }
-    private static let barHeight = 48.0, callHeight = 45.0
+    private static let barHeight = 54.0, callHeight = 45.0
     /// Into the space the iPhone keeps free around its home line. There's none on one with a Home button.
     private static var lower: Double {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -246,35 +246,31 @@ struct MainView: View {
         }
     }
 
-    private var half: Int { (layout.bar.count + 1) / 2 }
-
-    /// Where it is on the bar, so each screen comes from the side of its button. Chat is in the middle, what's under More is on the far right, and what's in the chat list on the far left.
+    /// Where it is on the bar, so each screen comes from the side of its button. Now and Chats are on the left, and what's under Tools is on the far right. What's in Chats comes up from below.
     private func place(_ page: Ari.Page?) -> Int {
         guard let page else { return 0 }
         guard let item = BarItem(rawValue: page.rawValue), !layout.list.contains(item) else { return -100 }
-        guard let at = layout.bar.firstIndex(of: item) else { return 100 + (layout.more.firstIndex(of: item) ?? 0) }
-        return at < half ? at - half : at - half + 1
+        return layout.bar.firstIndex(of: item).map { $0 + 1 } ?? 100 + (layout.more.firstIndex(of: item) ?? 0)
     }
 
-    /// Like an iPhone's tab bar, with Chat in the middle. It stays when a section slides in. The keyboard and the chat list cover it.
+    /// Like an iPhone's tab bar. It stays when a section slides in. Only the keyboard covers it.
     private var bar: some View {
         HStack(spacing: 0) {
-            ForEach(layout.bar.prefix(half), id: \.self, content: button)
-            Button { if ari.page == nil { chats.returnToChats() } else { ari.page = nil } } label: {
-                tab(on: inChat, dot: !ari.approvals.isEmpty) { Image(systemName: inChat ? "bubble.left.fill" : "bubble.left") }
+            Button { ari.page = nil; if chats.own { chats.window("now") } else { chats.returnToChats() } } label: {
+                tab("Now", on: inNow, dot: !ari.approvals.isEmpty) { Image(systemName: inNow ? "house.fill" : "house") }
             }
-            .accessibilityLabel(ari.approvals.isEmpty ? "Chat" : "Chat, \(ari.approvals.count) to approve in the inbox")
-            .accessibilityAddTraits(inChat ? .isSelected : [])
-            ForEach(layout.bar.dropFirst(half), id: \.self, content: button)
+            .accessibilityLabel(ari.approvals.isEmpty ? "Now" : "Now, \(ari.approvals.count) to approve")
+            .accessibilityAddTraits(inNow ? .isSelected : [])
+            Button(action: toChats) { tab("Chats", on: inChats) { Image(systemName: inChats ? "bubble.left.fill" : "bubble.left") } }
+                .accessibilityAddTraits(inChats ? .isSelected : [])
+            ForEach(layout.bar, id: \.self, content: button)
             if !chats.own, section == nil {   // Open WebUI has no Talk button
-                Button { talk.open(in: chats.open) } label: { tab(on: false) { Image(systemName: "waveform") } }.accessibilityLabel("Talk")
+                Button { talk.open(in: chats.open) } label: { tab("Talk", on: false) { Image(systemName: "waveform") } }
             }
-            if !layout.more.isEmpty || !chats.fills {   // Open WebUI's list doesn't have our screens, so there they're here
-                PopMenu(items: others) {
-                    tab(on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "ellipsis") }
-                }
-                .accessibilityLabel("More")
+            PopMenu(items: others) {
+                tab("Tools", on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "square.grid.2x2") }
             }
+            .accessibilityLabel("Tools")
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.dim)
@@ -302,11 +298,21 @@ struct MainView: View {
 
     /// Which of the buttons what's in front belongs to. The Library and such are pages of the chat screen.
     private var current: BarItem? { BarItem(rawValue: section?.rawValue ?? chats.inside) }
-    private var inChat: Bool { section == nil && !(current.map { !layout.list.contains($0) } ?? false) }
+    private var inPage: Bool { section == nil && !(current.map { !layout.list.contains($0) } ?? false) }
+    private var inNow: Bool { inPage && chats.own && chats.at == "now" && current == nil }
+    private var inChats: Bool { inPage && !inNow }
+
+    /// From another screen, back to the chat you had open. From there, or from Now, to the list.
+    private func toChats() {
+        let back = ari.page != nil && chats.at != "now"
+        ari.page = nil
+        if !chats.own { return chats.returnToChats() }
+        if !back { chats.window("chats") }
+    }
 
     private var others: [PopItem] {
         var items = layout.more
-        if !chats.fills { items += layout.list.filter { !$0.isInChats } }   // Open WebUI's list doesn't have ours
+        if !chats.fills { items += layout.list.filter { !$0.isInChats } }   // Open WebUI's list doesn't have our screens
         return items.map(entry) + [PopItem(name: "Arrange the bar", image: "slider.horizontal.3") { ari.page = .arrange }]
     }
 
@@ -316,14 +322,16 @@ struct MainView: View {
 
     private func button(_ item: BarItem) -> some View {
         let on = current == item
-        return Button { open(item) } label: { tab(on: on) { Image(systemName: item.image) } }
+        return Button { open(item) } label: { tab(item.short, on: on) { Image(systemName: item.image) } }
             .accessibilityLabel(item.name).accessibilityAddTraits(on ? .isSelected : []).disabled(!works(item))
     }
 
-    private func tab(on: Bool, dot: Bool = false, @ViewBuilder _ icon: () -> some View) -> some View {
-        icon().font(.system(size: 20)).frame(width: 54, height: 36)
+    private func tab(_ name: String, on: Bool, dot: Bool = false, @ViewBuilder _ icon: () -> some View) -> some View {
+        icon().font(.system(size: 18)).frame(width: 50, height: 28)
             .background { if on { RoundedRectangle.control.fill(Color.gold.opacity(0.16)).matchedGeometryEffect(id: "pill", in: pill) } }
-            .overlay(alignment: .topTrailing) { if dot { Circle().fill(Color.warning).frame(width: 9, height: 9).padding(5) } }   // a request always shows on the bar
+            .overlay(alignment: .topTrailing) { if dot { Circle().fill(Color.warning).frame(width: 9, height: 9).padding(3) } }   // a request always shows on the bar
+            .padding(.bottom, 14)
+            .overlay(alignment: .bottom) { Text(name).font(.system(size: 10.5, weight: .medium)).lineLimit(1).fixedSize() }
             .foregroundStyle(on ? Color.gold : Color.dim)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())

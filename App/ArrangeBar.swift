@@ -20,6 +20,9 @@ extension BarItem {
         }
     }
 
+    /// Under its button on the bar.
+    var short: String { switch self { case .translate: "Translate"; case .archive: "Archive"; default: name } }
+
     var image: String {
         switch self {
         case .studio: "cube"
@@ -43,11 +46,11 @@ extension BarItem {
 }
 
 extension BarLayout.Place {
-    var name: String { switch self { case .bar: "On the bar"; case .more: "Under More"; case .list: "In the list of chats" } }
-    var image: String { switch self { case .bar: "dock.rectangle"; case .more: "ellipsis.circle"; case .list: "sidebar.left" } }
+    var name: String { switch self { case .bar: "On the bar"; case .more: "Under Tools"; case .list: "At the top of Chats" } }
+    var image: String { switch self { case .bar: "dock.rectangle"; case .more: "square.grid.2x2"; case .list: "sidebar.left" } }
 }
 
-/// Where each screen's button is: on the bar beside Chat, under More, or in the list of chats. Never in two of them.
+/// Where each screen's button is: on the bar beside Now and Chats, under Tools, or at the top of Chats. Never in two of them.
 struct ArrangeBar: View {
     let close: () -> Void
     @AppStorage("bar2") private var layout = BarLayout()
@@ -70,7 +73,6 @@ struct ArrangeBar: View {
                             }
                     } header: { Text(place.name).font(.heading) } footer: {
                         if place == .bar { Text(layout.full ? "That's as many as fit. Move one away to make room." : "Hold a row and drag it to change the order.").foregroundStyle(Color.dim) }
-                        if place == .more, layout.more.isEmpty { Text("More is only on the bar when something is in here. It takes the place of one button.").foregroundStyle(Color.dim) }
                     }
                 }
             }

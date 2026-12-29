@@ -193,31 +193,30 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
 
 @Test func arrangesTheBar() {
     var bar = BarLayout()
-    #expect(bar.bar == [.studio, .study, .terminal, .desktop] && bar.more == [.settings, .translate] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
+    #expect(bar.bar == [.studio, .study] && !bar.full && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.move(.terminal, to: .bar)
+    let three = bar
     bar.move(.library, to: .bar)   // full
-    #expect(bar == BarLayout())
-    bar.move(.settings, to: .list)
-    bar.move(.translate, to: .bar)   // More goes, so there's room
-    #expect(bar.bar == [.studio, .study, .terminal, .desktop, .translate] && bar.more.isEmpty && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.move(.library, to: .more)   // More would need a place too
-    #expect(bar.more.isEmpty)
-    bar.move(.studio, to: .more)   // it takes its own place
-    #expect(bar.bar == [.study, .terminal, .desktop, .translate] && bar.more == [.studio] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
-    bar.move(.translate, to: .more)
+    #expect(bar == three && bar.bar == [.studio, .study, .terminal] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
+    bar.move(.studio, to: .more)
     bar.move(.library, to: .bar)
-    #expect(bar.rawValue == "study terminal desktop library|studio translate|inbox dashboard agents scheduled notes archive settings|6")
-    bar.order(.more, [.translate, .studio])
-    bar.order(.more, [.studio, .study])   // nothing gets lost or doubled
-    #expect(bar.more == [.translate, .studio])
-    // what older builds kept: Study comes on the bar, Settings and Translate go under More, and the rest stays
-    for old in ["studio terminal desktop settings translate||inbox dashboard study scheduled library notes archive|5", "studio terminal desktop settings|translate|inbox dashboard study scheduled library notes archive"] {
+    #expect(bar.rawValue == "study terminal library|desktop agents dashboard inbox translate settings studio|scheduled notes archive|7")
+    let before = bar
+    bar.order(.bar, [.studio, .study, .library])   // nothing gets lost or doubled
+    #expect(bar == before)
+    bar.order(.bar, [.library, .study, .terminal])
+    #expect(bar.bar == [.library, .study, .terminal])
+    for item in bar.more { bar.move(item, to: .list) }   // Tools can be empty: it still has "Arrange the bar"
+    #expect(bar.more.isEmpty && BarLayout(rawValue: bar.rawValue) == bar)
+    // what older builds kept: what they came with becomes what this one comes with
+    for old in ["studio study terminal desktop|settings translate|inbox dashboard agents scheduled library notes archive|6", "studio terminal desktop settings translate||inbox dashboard study scheduled library notes archive|5", "studio terminal desktop settings|translate|inbox dashboard study scheduled library notes archive"] {
         #expect(BarLayout(rawValue: old) == BarLayout(), "\(old)")
     }
-    let own = BarLayout(rawValue: "terminal library studio settings|translate desktop|inbox study dashboard scheduled notes archive|5")
-    #expect(own.bar == [.terminal, .library, .studio, .study] && own.more == [.settings, .translate, .desktop])
-    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d", "studio terminal desktop settings translate|study||5", "studio terminal desktop settings inbox||study|5", "|||6", "studio||study|6"] {
+    let own = BarLayout(rawValue: "notes library studio study|scheduled settings|inbox translate archive dashboard agents terminal desktop|6")   // the rest stays where it was put
+    #expect(own.bar == [.notes, .library, .studio] && own.more == [.study, .desktop, .terminal, .agents, .dashboard, .inbox, .settings, .scheduled] && own.list == [.translate, .archive])
+    for odd in ["", "|", "||", "mark translate translate inbox study desktop settings|translate|notes notes x", "a|b|c|d", "studio terminal desktop settings translate|study||5", "|||6", "|||7", "studio||study|7", "studio study notes library archive|||7"] {
         let layout = BarLayout(rawValue: odd), all = BarLayout.Place.allCases.flatMap { layout[$0] }
-        #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && layout.bar.count <= layout.room && BarLayout(rawValue: layout.rawValue) == layout, "\(odd)")
+        #expect(all.count == BarItem.allCases.count && Set(all).count == all.count && layout.bar.count <= BarLayout.most && BarLayout(rawValue: layout.rawValue) == layout, "\(odd)")
     }
 }
 

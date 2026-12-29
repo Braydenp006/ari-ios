@@ -22,6 +22,7 @@ final class Chats: NSObject, ObservableObject {
     @Published private(set) var covered = false    // it's being locked again: nothing of it may show meanwhile
     @Published private(set) var sidebar = false    // it has its own row at the bottom of the screen
     @Published private(set) var own = false        // Ari's own chat screen, which has a Talk button. Open WebUI doesn't
+    @Published private(set) var at = "now"         // what Ari's own screen shows: "now", "chats" (the list) or "chat"
     @Published private(set) var fills = UserDefaults.standard.bool(forKey: "ownChats")        // it has the whole screen, under the clock too, and the app's bar floats in front
     @Published private(set) var inside = ""        // which of its own pages is open, such as "library"
     let list = ListEdge()
@@ -115,7 +116,9 @@ final class Chats: NSObject, ObservableObject {
             talking(Talk.shared.isOn)
             waiting(Ari.shared.approvals.count)
             listing(listed)
+            web.evaluateJavaScript("window.ariTabs?.()")   // the bar has Now and Chats: its list is a page then
         }
+        if let at = said["at"] as? String, self.at != at { self.at = at }
         if let page = said["inside"] as? String, inside != page { inside = page }
         if let edge = (said["list"] as? NSNumber)?.doubleValue, let shade = (said["shade"] as? NSNumber)?.doubleValue, let ms = (said["ms"] as? NSNumber)?.doubleValue { list.move(to: edge, shade: shade, over: ms / 1000) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
