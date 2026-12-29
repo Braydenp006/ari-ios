@@ -163,6 +163,7 @@ extension Ari.Page {
         switch self {
         case .desktop: home.desktop
         case .dashboard: home.dashboard
+        case .agents: home.agentsPage
         case .settings: home.settings
         case .studio: home.studio
         case .study: home.study
@@ -173,7 +174,7 @@ extension Ari.Page {
     /// The page that has this address, if any.
     static func at(_ url: URL, _ home: Home) -> Ari.Page? {
         guard url.scheme == "http" else { return nil }
-        return [Ari.Page.desktop, .dashboard, .settings, .studio, .study].first { page in
+        return [Ari.Page.desktop, .dashboard, .agents, .settings, .studio, .study].first { page in
             page.url(home).map { $0.host == url.host && $0.port == url.port && $0.path == url.path } == true
         }
     }
@@ -198,7 +199,7 @@ final class KeptPage: NSObject, ObservableObject {
         warmed = true
         let bar = (UserDefaults.standard.string(forKey: "bar2").map(BarLayout.init(rawValue:)) ?? BarLayout()).bar.map(\.rawValue), all = ProcessInfo.processInfo.physicalMemory > 7_000_000_000
         Task {
-            for page in [Ari.Page.studio, .settings, .dashboard, .study, .desktop] where all || bar.contains(page.rawValue) {
+            for page in [Ari.Page.studio, .settings, .dashboard, .agents, .study, .desktop] where all || bar.contains(page.rawValue) {
                 try? await Task.sleep(for: .milliseconds(500))   // the chats come first
                 _ = of(page, home)
             }

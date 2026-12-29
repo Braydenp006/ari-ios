@@ -159,6 +159,8 @@ public struct Home: Codable, Equatable, Sendable {
         request("preview/\(preview.id)/answer", ["version": version, "sha256": sha256, "answer": approved ? "approved" : "discarded"])
     }
 
+    /// What every agent is doing (agents/ in the server's repo).
+    public var agentsPage: URL { URL(string: "http://\(host):\(port)/dashboard/agents/")! }
     /// The courses, with their due dates and flash cards (study/ in the server's repo).
     public var study: URL { URL(string: "http://\(host):\(port)/dashboard/study/")! }
 

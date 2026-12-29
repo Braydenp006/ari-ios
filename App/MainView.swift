@@ -234,6 +234,7 @@ struct MainView: View {
         }
         case .settings: ServerPageView(title: "Settings", kept: .of(page, chats.home), ari: ari)
         case .dashboard: ServerPageView(title: "Dashboard", kept: .of(page, chats.home), ari: ari)
+        case .agents: ServerPageView(title: "Agents", kept: .of(page, chats.home), ari: ari)
         case .studio: ServerPageView(title: "Studio", kept: .of(page, chats.home), ari: ari)
         case .study: ServerPageView(title: "Study", kept: .of(page, chats.home), ari: ari)
         case .terminal: TerminalScreen()
@@ -344,6 +345,7 @@ struct MainView: View {
         case .terminal: ari.page = .terminal
         case .inbox: ari.page = .inbox
         case .dashboard: ari.page = .dashboard
+        case .agents: ari.page = .agents
         case .scheduled, .library, .notes, .archive:
             ari.page = nil
             if chats.inside != item.rawValue { chats.window(item.rawValue) }

@@ -1,5 +1,5 @@
 /// Every screen besides Chat that can have a button.
-public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, inbox, dashboard, study, scheduled, library, notes, archive }
+public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, inbox, dashboard, study, scheduled, library, notes, archive, agents }
 
 /// Where each of them is: on the bar, under More, or in the list of chats. Never in two places. Kept as "studio study|settings|inbox|6".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
@@ -14,7 +14,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
     public init() {
         bar = [.studio, .study, .terminal, .desktop]
         more = [.settings, .translate]
-        list = [.inbox, .dashboard, .scheduled, .library, .notes, .archive]
+        list = [.inbox, .dashboard, .agents, .scheduled, .library, .notes, .archive]
     }
 
     /// Anything unknown or double is left out, and what's missing goes where it usually is.
@@ -35,7 +35,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
         list = parts[2]
         let usual = Self()
         for item in BarItem.allCases where !(bar + more + list).contains(item) {
-            if usual.list.contains(item) { list.append(item) } else if usual.more.contains(item) { more.append(item) } else if bar.count < room { bar.append(item) } else { more.append(item) }
+            if let at = usual.list.firstIndex(of: item) { list.insert(item, at: min(at, list.count)) } else if usual.more.contains(item) { more.append(item) } else if bar.count < room { bar.append(item) } else { more.append(item) }
         }
         if bar.count > room { more.insert(bar.removeLast(), at: 0) }
     }

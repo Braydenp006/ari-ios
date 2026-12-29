@@ -75,7 +75,7 @@ private enum OnTop {
 /// Which server this phone belongs to, and what's waiting for a yes.
 @MainActor
 final class Ari: ObservableObject {
-    enum Page: String { case inbox, desktop, dashboard, arrange, translate, settings, studio, study, terminal
+    enum Page: String { case inbox, desktop, dashboard, agents, arrange, translate, settings, studio, study, terminal
 
         /// This one comes up from below for a moment. The others slide in, and the bar stays.
         var isSheet: Bool { self == .arrange }

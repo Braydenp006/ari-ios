@@ -205,7 +205,7 @@ private func json(_ request: URLRequest) throws -> [String: Any] {
     #expect(bar.bar == [.study, .terminal, .desktop, .translate] && bar.more == [.studio] && bar.full && BarLayout(rawValue: bar.rawValue) == bar)
     bar.move(.translate, to: .more)
     bar.move(.library, to: .bar)
-    #expect(bar.rawValue == "study terminal desktop library|studio translate|inbox dashboard scheduled notes archive settings|6")
+    #expect(bar.rawValue == "study terminal desktop library|studio translate|inbox dashboard agents scheduled notes archive settings|6")
     bar.order(.more, [.translate, .studio])
     bar.order(.more, [.studio, .study])   // nothing gets lost or doubled
     #expect(bar.more == [.translate, .studio])
