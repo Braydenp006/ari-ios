@@ -26,7 +26,8 @@ public struct SSHKey: Sendable {
 
 /// One connection to a machine. Terminals, uploads and lists of files each get a channel in it.
 public final class SSHLink: @unchecked Sendable {   // `channel` is set once, before anyone else has the link
-    public typealias Ask = @Sendable (_ again: Bool) async -> String?
+    /// `asks` is what the machine wants to know when that isn't the password, such as a code.
+    public typealias Ask = @Sendable (_ again: Bool, _ asks: String?) async -> String?
     public typealias Trust = @Sendable (_ key: String, _ fingerprint: String) async -> Bool
 
     private static let group = MultiThreadedEventLoopGroup.singleton
@@ -188,19 +189,37 @@ private final class Checking: NIOSSHClientServerAuthenticationDelegate, @uncheck
 /// The key first, then a password, three times at most. With nothing left to offer the library would wait for ever, so `over` ends it.
 private final class Entering: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
     private let user: String, ask: SSHLink.Ask, over: @Sendable (SSHProblem) -> Void
-    private var key: NIOSSHPrivateKey?, tries = 0
+    private var key: NIOSSHPrivateKey?, tries = 0, first = true
     init(user: String, key: NIOSSHPrivateKey?, ask: @escaping SSHLink.Ask, over: @escaping @Sendable (SSHProblem) -> Void) { (self.user, self.key, self.ask, self.over) = (user, key, ask, over) }
 
     func nextAuthenticationType(availableMethods: NIOSSHAvailableUserAuthenticationMethods, nextChallengePromise next: EventLoopPromise<NIOSSHUserAuthenticationOffer?>) {
+        defer { first = false }
+        if first, key == nil { return next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .none)) }   // so it says what it takes
         if availableMethods.contains(.publicKey), let key {
             self.key = nil
             return next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .privateKey(.init(privateKey: key))))
         }
-        guard availableMethods.contains(.password), tries < 3 else { next.succeed(nil); return over(tries == 0 ? .noPassword : .refused) }
+        guard !availableMethods.isDisjoint(with: [.password, .keyboardInteractive]), tries < 3 else { next.succeed(nil); return over(tries == 0 ? .noPassword : .refused) }
         tries += 1
+        guard availableMethods.contains(.password) else { return next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .keyboardInteractive(.init()))) }
         let again = tries > 1
         Task {
-            if let word = await ask(again) { next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: word)))) } else { next.succeed(nil); over(.refused) }
+            if let word = await ask(again, nil) { next.succeed(NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: word)))) } else { next.succeed(nil); over(.refused) }
+        }
+    }
+
+    /// FreeBSD and some others ask their own questions, usually just the password. None at all is also a question, and wants an answer.
+    func respondToKeyboardInteractiveChallenge(_ challenge: NIOSSHKeyboardInteractiveChallenge, responsePromise answers: EventLoopPromise<[String]>) {
+        let again = tries > 1
+        Task {
+            var said: [String] = []
+            for prompt in challenge.prompts {
+                let text = String(prompt.prompt.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init).prefix(200)).trimmingCharacters(in: .whitespaces)
+                let usual = !prompt.echo && text.lowercased().hasPrefix("password")
+                guard let word = await ask(again, usual || text.isEmpty ? nil : text) else { over(.refused); return answers.fail(SSHProblem.refused) }
+                said.append(word)
+            }
+            answers.succeed(said)
         }
     }
 }

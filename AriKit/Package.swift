@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "AriKit", targets: ["AriKit"]), .library(name: "AriSSH", targets: ["AriSSH"])],   // apart, so the widgets and other extensions stay small
     dependencies: [
-        .package(url: "https://github.com/apple/swift-nio-ssh", exact: "0.15.5"),
+        .package(path: "Vendor/swift-nio-ssh"),   // Apple's, with keyboard-interactive login
         .package(url: "https://github.com/apple/swift-nio", from: "2.81.0"),
     ],
     targets: [

@@ -343,10 +343,10 @@ private struct TabBody: View {
     private var middle: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch tab.question {
-            case .password(let again):
-                Text(again ? "That wasn't it" : "Password for \(tab.machine?.user ?? "")").font(.heading)
-                Text(again ? "Type the password again." : "\(tab.machine?.name ?? "It") doesn't know this phone's key yet. The password is only used now, and never kept or shown to Ari.").font(.callout).foregroundStyle(Color.dim)
-                SecureField("Password", text: $password).focused($typing).submitLabel(.go).onSubmit(enter)
+            case .password(let again, let asks):
+                Text(again ? "That wasn't it" : asks != nil ? "\(tab.machine?.name ?? "It") asks" : "Password for \(tab.machine?.user ?? "")").font(.heading)
+                Text(asks ?? (again ? "Type the password again." : "\(tab.machine?.name ?? "It") doesn't know this phone's key yet. The password is only used now, and never kept or shown to Ari.")).font(.callout).foregroundStyle(Color.dim)
+                SecureField(asks == nil ? "Password" : "Answer", text: $password).focused($typing).submitLabel(.go).onSubmit(enter)
                     .padding(.horizontal, 12).frame(height: 44).background(Color.well, in: RoundedRectangle.control)
                 HStack(spacing: 8) {
                     Button("Cancel") { password = ""; tab.answer(nil) }.buttonStyle(.ledger(wide: true))

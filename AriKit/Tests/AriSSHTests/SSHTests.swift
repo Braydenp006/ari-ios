@@ -43,7 +43,7 @@ final class SSHTests: XCTestCase {
     }
 
     private func open(_ key: P256.Signing.PrivateKey? = nil, trust: @escaping SSHLink.Trust = { _, _ in true }) async throws -> SSHLink {
-        try await SSHLink.open(host: "127.0.0.1", port: port, user: NSUserName(), key: SSHKey(key ?? self.key), password: { _ in nil }, trust: trust)
+        try await SSHLink.open(host: "127.0.0.1", port: port, user: NSUserName(), key: SSHKey(key ?? self.key), password: { _, _ in nil }, trust: trust)
     }
 
     private final class Heard: @unchecked Sendable {
@@ -122,5 +122,33 @@ final class SSHTests: XCTestCase {
         shell.send(Array("exit 4\r".utf8))
         await fulfillment(of: [over], timeout: 8)
         link.close()
+    }
+
+    /// The way FreeBSD asks for a password. Needs a server that only takes that, so it runs where ARI_TEST_ASKS is "user:password:port".
+    func testAPasswordItAsksFor() async throws {
+        let given = (ProcessInfo.processInfo.environment["ARI_TEST_ASKS"] ?? "").split(separator: ":").map(String.init)
+        guard given.count == 3, let port = Int(given[2]) else { throw XCTSkip("no such server") }
+        func enter(_ key: SSHKey?, _ words: [String?]) async throws -> (SSHLink, [String]) {
+            let asked = Heard(), left = Left(words)
+            do {
+                let link = try await SSHLink.open(host: "127.0.0.1", port: port, user: given[0], key: key, password: { again, asks in asked.add(Array("\(again) \(asks ?? "-")\n".utf8)); return left.next() }, trust: { _, _ in true })
+                return (link, asked.text.split(separator: "\n").map(String.init))
+            } catch { XCTAssertEqual(asked.text.split(separator: "\n").count, words.count, "\(error)"); throw error }
+        }
+        for key in [SSHKey(key), nil] {   // a key it doesn't know, and none
+            let (link, asked) = try await enter(key, ["wrong", given[1]])
+            XCTAssertEqual(asked, ["false -", "true -"])
+            let who = try await link.run("id -un")
+            XCTAssertEqual(String(decoding: who, as: UTF8.self), given[0] + "\n")
+            link.close()
+        }
+        do { _ = try await enter(nil, ["wrong", "wrong", "wrong"]); XCTFail() } catch { XCTAssertEqual(error as? SSHProblem, .refused) }
+        do { _ = try await enter(nil, [nil]); XCTFail() } catch { XCTAssertEqual(error as? SSHProblem, .refused) }
+    }
+
+    private final class Left: @unchecked Sendable {
+        private let lock = NSLock(); private var words: [String?]
+        init(_ words: [String?]) { self.words = words }
+        func next() -> String? { lock.withLock { words.isEmpty ? nil : words.removeFirst() } }
     }
 }

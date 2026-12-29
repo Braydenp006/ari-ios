@@ -9,7 +9,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     enum State: Equatable { case idle, connecting, live, lost(String) }
 
     /// Something only you can answer, before it goes on.
-    enum Question: Equatable { case password(again: Bool), trust(fingerprint: String, changed: Bool) }
+    enum Question: Equatable { case password(again: Bool, asks: String?), trust(fingerprint: String, changed: Bool) }
 
     let id: UUID, machine: Machine?, console: Console
     @Published var name: String
@@ -107,7 +107,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
         Task {
             let key = await PhoneKey.unlock("Opens \(machine.name) over SSH", keep: all.prefs.face == "once")
             do {
-                let link = try await SSHLink.open(host: machine.host, port: machine.port, user: machine.user, key: key, password: { [weak self] again in await self?.ask(.password(again: again)) }, trust: { [weak self] key, print in await self?.trusts(key, print, machine) ?? false })
+                let link = try await SSHLink.open(host: machine.host, port: machine.port, user: machine.user, key: key, password: { [weak self] again, asks in await self?.ask(.password(again: again, asks: asks)) }, trust: { [weak self] key, print in await self?.trusts(key, print, machine) ?? false })
                 guard mine == attempt else { return link.close() }
                 self.link = link
                 link.whenClosed { [weak self] in Task { @MainActor in self?.dropped(mine, nil) } }
@@ -161,7 +161,7 @@ final class TerminalTab: NSObject, ObservableObject, Identifiable {
     static func why(_ error: Error, _ machine: Machine) -> String {
         switch error as? SSHProblem {
         case .refused: "\(machine.name) didn't let you in. Check the user name and the password."
-        case .noPassword: "\(machine.name) doesn't know this phone's key, and doesn't take a password in a way the app can give it. Add the key there first."
+        case .noPassword: "\(machine.name) doesn't know this phone's key, and doesn't take a password. Add the key there first."
         case .broke(let what): "\(machine.name) answered, but signing in broke off: \(what.prefix(200))"
         case .notTrusted: "You didn't trust its key, so nothing was sent."
         case .closed: "\(machine.name) closed the connection."
