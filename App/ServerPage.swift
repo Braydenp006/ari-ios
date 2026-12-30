@@ -50,6 +50,7 @@ struct ServerPageView: View {
         .statusBarHidden(full)
         .persistentSystemOverlays(full ? .hidden : .automatic)
         .onChange(of: talk.isOn, initial: true) { kept.tell(talk) }
+        .onChange(of: ari.approvals.count, initial: true) { _, count in kept.waiting(count) }
         .onChange(of: talk.state) { kept.tell(talk) }
         .onChange(of: talk.muted) { kept.tell(talk) }
         .onChange(of: kept.asked) { _, what in
@@ -290,6 +291,9 @@ final class KeptPage: NSObject, ObservableObject {
         web.evaluateJavaScript("window.ariTalk?.({ on: \(talk.isOn), live: \(talk.state == .live), muted: \(talk.muted) })")
     }
 
+    /// The dot on the Inbox in its row at the top.
+    func waiting(_ count: Int) { web.evaluateJavaScript("window.ariWaiting?.(\(count))") }
+
     private func moved() {
         if page == .desktop { Ari.shared.full = shown && web.url?.fragment == "full" }
     }
@@ -305,7 +309,7 @@ final class KeptPage: NSObject, ObservableObject {
         let now = TextSize.now
         guard size != now || pace != Pace.now else { return }
         (size, pace) = (now, Pace.now)
-        let script = "window.ariBuild = 24; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
+        let script = "window.ariBuild = 25; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
         web.configuration.userContentController.removeAllUserScripts()
         web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.evaluateJavaScript(script)
@@ -313,13 +317,13 @@ final class KeptPage: NSObject, ObservableObject {
 
     private func hear(_ said: Any) {
         guard let said = said as? [String: Any] else { return }
-        if said["drawn"] as? Bool == true { ready = true }
+        if said["drawn"] as? Bool == true { ready = true; waiting(Ari.shared.approvals.count) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
         if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
         if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
         if said["open"] as? String == "talk" { Talk.shared.open() }
-        if page == .dashboard, said["open"] as? String == "inbox" { Ari.shared.page = .inbox }
+        if let name = said["open"] as? String, let peek = Ari.Page(rawValue: name), peek.isPeek { Ari.shared.page = peek }
         if page == .desktop, let what = said["talk"] as? String ?? (said["open"] as? String == "circle" ? "circle" : nil) { asked = what }
     }
 }
@@ -336,7 +340,7 @@ extension KeptPage: WKNavigationDelegate {
             return .cancel
         }
         if home.isChats(to) {
-            if let chat = home.chatID(in: to) { Ari.shared.open(chat) } else { Ari.shared.page = nil }
+            if let chat = home.chatID(in: to) { Ari.shared.open(chat) } else { Ari.shared.back() }
             return .cancel
         }
         if let other = Ari.Page.at(to, home) {
@@ -354,6 +358,7 @@ extension KeptPage: WKNavigationDelegate {
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         place = nil
         tell(Talk.shared)
+        waiting(Ari.shared.approvals.count)
         Task { try? await Task.sleep(for: .seconds(1.5)); ready = true }   // if it never says so, its own shapes or message are better than ours
         if !shown { web.evaluateJavaScript("window.ariGone?.()") }
     }

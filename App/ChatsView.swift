@@ -42,7 +42,7 @@ final class Chats: NSObject, ObservableObject {
         web.navigationDelegate = self
         web.configuration.userContentController.add(Ear { [weak self] in if let open = $0 as? Bool { self?.sidebar = open } }, name: "ariSidebar")   // webui/loader.js
         web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // chat/web/ui.js
-        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 24", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
+        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 25", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
         web.configuration.userContentController.addScriptMessageHandler(PhoneNotes { [weak self] in self?.own == true && self?.home.isChats(self?.web.url) == true }, contentWorld: .page, name: "ariNotes")   // chat/web/phone.js
         web.uiDelegate = self
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)

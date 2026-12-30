@@ -32,7 +32,7 @@ struct InboxView: View {
         .overlay { if ari.approvals.isEmpty, ari.notices.isEmpty { ContentUnavailableView("Nothing here", systemImage: "tray") } }
         .refreshable { await ari.refresh() }
         .onChange(of: kinds) { _, now in if let kind = NoticeKind(rawValue: sorting), !now.contains(kind) { sorting = Sorting.newest } }   // or it would jump back with the next message of that kind
-        .safeAreaInset(edge: .top, spacing: 0) { SectionBar(title: "Inbox", back: { ari.page = nil }) { if !ari.notices.isEmpty { sorter } } }
+        .safeAreaInset(edge: .top, spacing: 0) { SectionBar(title: "Inbox", here: .inbox, back: { ari.back() }) { if !ari.notices.isEmpty { sorter } } }
         .background(Color.ground)
     }
 

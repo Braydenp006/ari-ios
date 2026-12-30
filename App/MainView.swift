@@ -33,6 +33,7 @@ struct MainView: View {
 
     /// What's in front of the chats now. It follows `ari.page` a moment later, once it's known which side to slide from.
     @State private var section: Ari.Page?
+    @State private var below: Ari.Page?   // what the Inbox or Dashboard lies over, so it's still there when you put it away
     @State private var forward = true
     @State private var sunk: CGFloat = 0   // how far your finger has pulled it down
     @State private var typing = false   // the keyboard is up
@@ -73,12 +74,15 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .onChange(of: ari.page, initial: true) { _, now in
             guard now?.isSheet != true else { return }
-            forward = place(now) >= place(section)
+            forward = place(now) >= place(tabbed)
             Task {
                 try? await Task.sleep(for: .milliseconds(16))   // the one that leaves has to know the direction too, so the view is drawn with it first
                 guard ari.page == now else { return }
-                if now != nil { sunk = 0 }
-                withAnimation(still ? Animation.easeInOut(duration: 0.15) : Animation.ari) { section = now }
+                if now != nil, now != below { sunk = 0 }
+                withAnimation(still ? Animation.easeInOut(duration: 0.15) : Animation.ari) {
+                    if now != nil { sunk = 0 }   // the one that leaves goes on from where your finger let go
+                    (section, below) = (now, now?.isPeek == true ? ari.under : nil)
+                }
             }
         }
         .sensoryFeedback(.selection, trigger: section)
@@ -178,34 +182,37 @@ struct MainView: View {
                 .geometryGroup()
                 .visualEffect { [aside] page, space in page.offset(x: aside * space.size.width) }
                 .accessibilityHidden(section != nil)
-            if let section {
+            ForEach([below, section].compactMap { $0 }, id: \.self) { section in
                 screen(section)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.bottom, foot)
                     .background(Color.ground)
                     .background { if rises(section) { pullDown } }
                     .geometryGroup()
-                    .offset(y: rises(section) ? sunk : 0)
-                    .id(section)
+                    .offset(y: section == self.section && rises(section) ? sunk : 0)
+                    .accessibilityHidden(section != self.section)
                     .transition(rises(section) ? (still ? .opacity : .move(edge: .bottom)) : slide)
-                    .zIndex(rises(section) ? 2 : 1)
-                    .accessibilityAction(.escape) { ari.page = nil }
+                    .zIndex(section.isPeek ? 3 : rises(section) ? 2 : 1)
+                    .accessibilityAction(.escape) { ari.back() }
             }
         }
     }
 
-    /// The inbox and dashboard are for a quick look from the chat, so they come up over it wherever their button is.
-    private func rises(_ page: Ari.Page) -> Bool { page == .inbox || page == .dashboard || BarItem(rawValue: page.rawValue).map(layout.list.contains) ?? false }
+    /// The tab you're in.
+    private var tabbed: Ari.Page? { section?.isPeek == true ? below : section }
+
+    /// The inbox and dashboard are for a quick look, so they come up over the screen you're on.
+    private func rises(_ page: Ari.Page) -> Bool { page.isPeek || BarItem(rawValue: page.rawValue).map(layout.list.contains) ?? false }
 
     /// Back down with your finger, from its top row: further down the page scrolls.
     private var pullDown: some View {
         DownPull(enabled: { ari.preview == nil && !typing }) { sunk = $0 } done: { gone in
-            if gone { ari.page = nil } else { withAnimation(still ? .easeInOut(duration: 0.15) : .ari) { sunk = 0 } }
+            if gone { ari.back() } else { withAnimation(still ? .easeInOut(duration: 0.15) : .ari) { sunk = 0 } }
         }
     }
 
     /// Where the chats are while a section from the bar is in front: a little away from its button, under it. All the way out, iOS throws away what's drawn of them, and they'd come back in pieces.
-    private var aside: CGFloat { still ? 0 : section.map { rises($0) ? 0 : place($0) > 0 ? -0.3 : 0.3 } ?? 0 }
+    private var aside: CGFloat { still ? 0 : tabbed.map { rises($0) ? 0 : place($0) > 0 ? -0.3 : 0.3 } ?? 0 }
 
     private var slide: AnyTransition {
         still ? AnyTransition.opacity : AnyTransition.asymmetric(insertion: .move(edge: forward ? .trailing : .leading), removal: .move(edge: forward ? .leading : .trailing))
@@ -267,10 +274,12 @@ struct MainView: View {
             if !chats.own, section == nil {   // Open WebUI has no Talk button
                 Button { talk.open(in: chats.open) } label: { tab("Talk", on: false) { Image(systemName: "waveform") } }
             }
-            PopMenu(items: others) {
-                tab("Tools", on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "square.grid.2x2") }
+            if !others.isEmpty {
+                PopMenu(items: others) {
+                    tab("Tools", on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "square.grid.2x2") }
+                }
+                .accessibilityLabel("Tools")
             }
-            .accessibilityLabel("Tools")
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.dim)
@@ -297,8 +306,8 @@ struct MainView: View {
     }
 
     /// Which of the buttons what's in front belongs to. The Library and such are pages of the chat screen.
-    private var current: BarItem? { BarItem(rawValue: section?.rawValue ?? chats.inside) }
-    private var inPage: Bool { section == nil && !(current.map { !layout.list.contains($0) } ?? false) }
+    private var current: BarItem? { BarItem(rawValue: tabbed?.rawValue ?? chats.inside) }
+    private var inPage: Bool { tabbed == nil && !(current.map { !layout.list.contains($0) } ?? false) }
     private var inNow: Bool { inPage && chats.own && chats.at == "now" && current == nil }
     private var inChats: Bool { inPage && !inNow }
 
@@ -313,11 +322,11 @@ struct MainView: View {
     private var others: [PopItem] {
         var items = layout.more
         if !chats.fills { items += layout.list.filter { !$0.isInChats } }   // Open WebUI's list doesn't have our screens
-        return items.map(entry) + [PopItem(name: "Arrange the bar", image: "slider.horizontal.3") { ari.page = .arrange }]
+        return items.map(entry)
     }
 
     private func entry(_ item: BarItem) -> PopItem {
-        PopItem(name: item == .inbox && !ari.approvals.isEmpty ? "Inbox, \(ari.approvals.count) to approve" : item.name, image: item.image, on: current == item, enabled: works(item)) { open(item) }
+        PopItem(name: item.name, image: item.image, on: current == item, enabled: works(item)) { open(item) }
     }
 
     private func button(_ item: BarItem) -> some View {
@@ -355,8 +364,6 @@ struct MainView: View {
         case .study: ari.page = .study
         case .settings: ari.page = .settings
         case .terminal: ari.page = .terminal
-        case .inbox: ari.page = .inbox
-        case .dashboard: ari.page = .dashboard
         case .agents: ari.page = .agents
         case .scheduled, .library, .notes, .archive:
             ari.page = nil

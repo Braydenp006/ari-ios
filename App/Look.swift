@@ -69,11 +69,12 @@ private struct BarTitle: View {
     }
 }
 
-/// The top of a section the app draws itself: its name on the left and Talk on the right, like the pages have (desktop/web/bar.js). It goes in `safeAreaInset`, so the list slides away under it.
+/// The top of a section the app draws itself: its name on the left, and Talk, the Inbox and the Dashboard on the right, like the pages have (desktop/web/bar.js). It goes in `safeAreaInset`, so the list slides away under it.
 struct SectionBar<Extra: View>: View {
     let title: String
     var talks = true
     var solid = false   // nothing slides away under it
+    var here: Ari.Page?   // the Inbox has no button to itself
     var back: (() -> Void)?   // an arrow before the name, like `backs` in desktop/web/bar.js
     @ViewBuilder let extra: Extra
 
@@ -84,6 +85,7 @@ struct SectionBar<Extra: View>: View {
             Spacer(minLength: 8)
             extra.fixedSize()
             if talks { TalkButton() }
+            QuickButtons(here: here)
         }
         .buttonStyle(.ledger(slim: true))
         .padding(.horizontal, 14)
@@ -91,6 +93,21 @@ struct SectionBar<Extra: View>: View {
         .background {
             if solid { Color.ground.ignoresSafeArea(edges: .top) } else { Rectangle().fill(.ultraThinMaterial).overlay(Color.ground.opacity(0.55)).ignoresSafeArea(edges: .top) }
         }
+    }
+}
+
+/// The Inbox and Dashboard, at the top right of every screen. The pages draw the same two (desktop/web/bar.js).
+struct QuickButtons: View {
+    var here: Ari.Page?
+    @ObservedObject private var ari = Ari.shared
+
+    var body: some View {
+        if here != .inbox {
+            Button { ari.page = .inbox } label: { Image(systemName: "tray") }
+                .overlay(alignment: .topTrailing) { if !ari.approvals.isEmpty { Circle().fill(Color.warning).frame(width: 9, height: 9).padding(6) } }
+                .accessibilityLabel(ari.approvals.isEmpty ? "Inbox" : "Inbox, \(ari.approvals.count) to approve")
+        }
+        Button { ari.page = .dashboard } label: { Image(systemName: "gauge.with.dots.needle.33percent") }.accessibilityLabel("Dashboard")
     }
 }
 

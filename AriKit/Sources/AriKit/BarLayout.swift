@@ -1,5 +1,5 @@
-/// Every screen besides Now and Chats that can have a button.
-public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, inbox, dashboard, study, scheduled, library, notes, archive, agents }
+/// Every screen besides Now and Chats that can have a button. The Inbox and Dashboard are at the top right of every screen instead.
+public enum BarItem: String, CaseIterable, Sendable { case studio, terminal, desktop, settings, translate, study, scheduled, library, notes, archive, agents }
 
 /// Where each of them is: on the bar, under Tools, or at the top of Chats. Never in two places. Kept as "studio study|desktop settings|notes|7".
 public struct BarLayout: RawRepresentable, Equatable, Sendable {
@@ -12,7 +12,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
 
     public init() {
         bar = [.studio, .study]
-        more = [.desktop, .terminal, .agents, .dashboard, .inbox, .translate, .settings]
+        more = [.desktop, .terminal, .agents, .translate, .settings]
         list = [.scheduled, .library, .notes, .archive]
     }
 
@@ -25,7 +25,7 @@ public struct BarLayout: RawRepresentable, Equatable, Sendable {
         parts += Array(repeating: [], count: max(0, 3 - parts.count))
         if !rawValue.hasSuffix("|7") {   // up to build 60 there was no Now and no Tools. What moved with them goes to its new place, and the rest stays where it was put
             let old = !rawValue.hasSuffix("|6")   // up to build 51 Study was in the list, and Settings and Translate on the bar
-            let moved: [BarItem] = [.desktop, .terminal, .agents, .dashboard, .inbox] + (old ? [.study, .translate, .settings] : [])
+            let moved: [BarItem] = [.desktop, .terminal, .agents] + (old ? [.study, .translate, .settings] : [])
             for i in 0 ..< 3 { parts[i].removeAll { moved.contains($0) } }
             if old { parts[0].insert(.study, at: parts[0].firstIndex(of: .studio).map { $0 + 1 } ?? 0) }
             let usual = Self().more

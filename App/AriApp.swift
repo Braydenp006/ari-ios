@@ -79,6 +79,8 @@ final class Ari: ObservableObject {
 
         /// This one comes up from below for a moment. The others slide in, and the bar stays.
         var isSheet: Bool { self == .arrange }
+        /// For a quick look: it comes up over what you were on, and leaves you there.
+        var isPeek: Bool { self == .inbox || self == .dashboard }
     }
 
     static let shared = Ari()
@@ -86,7 +88,11 @@ final class Ari: ObservableObject {
     @Published private(set) var home = HomeStore.load()
     @Published private(set) var approvals: [Approval] = []
     @Published private(set) var notices: [Notice] = []
-    @Published var page: Page?
+    @Published var page: Page? {
+        didSet { if page?.isPeek != true { under = nil } else if let old = oldValue, !old.isPeek, !old.isSheet { under = old } }
+    }
+    private(set) var under: Page?        // what the Inbox or Dashboard is over; nil: the chats
+    func back() { page = page?.isPeek == true ? under : nil }
     @Published var full = false          // the desktop has the whole screen
     @Published var window: String?       // what Settings opens on the chat page: Open WebUI
     @Published var scanning = false
