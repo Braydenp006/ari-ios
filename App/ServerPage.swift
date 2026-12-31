@@ -227,6 +227,7 @@ final class KeptPage: NSObject, ObservableObject {
     private var watching: NSKeyValueObservation?
     private var sizing: NSObjectProtocol?
     private var size = 0.0, pace = 0.0
+    private var top: Double?   // what the page was told the clock's strip is
     private let saver = Saver()
 
     private init(_ page: Ari.Page, _ home: Home) {
@@ -298,22 +299,28 @@ final class KeptPage: NSObject, ObservableObject {
         if page == .desktop { Ari.shared.full = shown && web.url?.fragment == "full" }
     }
 
-    /// How tall the clock's strip is. The pages reach under it, and iOS told them 0 (`env(safe-area-inset-top)`). Sideways it's at the side.
-    private static var clock: Double {
-        let edges = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets
-        return max(edges?.top ?? 0, edges?.left ?? 0)
+    /// How tall the clock's strip is. The pages reach under it, and iOS told them 0 (`env(safe-area-inset-top)`). Sideways it's at the side, and in the column it's at the top of it.
+    private static var clock: Double? {
+        guard let edges = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets else { return nil }
+        return edges.isColumn ? edges.top : max(edges.top, edges.left)
     }
 
     /// The pages make their own text bigger or smaller. The app's zoom would leave them narrower than the screen.
     private func resize() {
         let now = TextSize.now
-        guard size != now || pace != Pace.now else { return }
-        (size, pace) = (now, Pace.now)
-        let script = "window.ariBuild = 25; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
+        let clock = Self.clock
+        guard size != now || pace != Pace.now || top != clock else { return }
+        (size, pace, top) = (now, Pace.now, clock)
+        let column = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.isColumn == true
+        let at = clock.flatMap { $0 > 0 || column ? Int($0) : nil }.map { "\($0)" } ?? "undefined"   // in the column, 0 is the right one
+        let script = "window.ariBuild = 25; window.ariTop = \(at); window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
         web.configuration.userContentController.removeAllUserScripts()
         web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web.evaluateJavaScript(script)
+        web.evaluateJavaScript(script + "; dispatchEvent(new Event('resize'))")   // the page reads ariTop when it hears the size changed
     }
+
+    /// Folded, or opened: the column moved to the other side, so every page has to hear where the clock is now.
+    static func turned() { all.values.forEach { $0.resize() } }
 
     private func hear(_ said: Any) {
         guard let said = said as? [String: Any] else { return }
@@ -326,6 +333,11 @@ final class KeptPage: NSObject, ObservableObject {
         if let name = said["open"] as? String, let peek = Ari.Page(rawValue: name), peek.isPeek { Ari.shared.page = peek }
         if page == .desktop, let what = said["talk"] as? String ?? (said["open"] as? String == "circle" ? "circle" : nil) { asked = what }
     }
+}
+
+/// An iPhone Duo, folded and open sideways, or in Split View: the clock and the icons have a column of their own on one side, and the other side is free.
+extension UIEdgeInsets {
+    var isColumn: Bool { left > 20 && right < 4 || right > 20 && left < 4 }
 }
 
 extension KeptPage: WKNavigationDelegate {

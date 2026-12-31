@@ -154,7 +154,8 @@ final class Chats: NSObject, ObservableObject {
     func edge() {
         guard own else { return }
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        if let top = window?.safeAreaInsets.top, top > 0 { web.evaluateJavaScript("window.ariClock?.(\(Int(top.rounded())))") }   // none sideways, and the page knows that
+        let sides = window?.safeAreaInsets
+        if let top = sides?.top, top > 0 || sides?.isColumn == true { web.evaluateJavaScript("window.ariClock?.(\(Int(top.rounded())))") }   // none sideways, and the page knows that. In the column 0 is right, and the page takes it
         web.evaluateJavaScript("window.ariFoot?.(\(Int((foot + (window?.safeAreaInsets.bottom ?? 34)).rounded())))")
     }
 

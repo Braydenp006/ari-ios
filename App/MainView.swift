@@ -9,6 +9,7 @@ struct MainView: View {
     @ObservedObject private var talk = Talk.shared
     @Environment(\.scenePhase) private var phase
     @State private var sheet: Sheet?
+    @State private var edges = EdgeInsets()   // what iOS keeps free around the screen, which says where the clock's column is
     @AppStorage("bar2") private var layout = BarLayout()   // the same name as before: BarLayout reads what older builds kept
 
     /// iOS shows one sheet at a time, so the most urgent one wins and the others wait their turn.
@@ -54,12 +55,15 @@ struct MainView: View {
                 UnderList(list: chats.list, on: section == nil && chats.fills && !chats.failed) {
                     VStack(spacing: 0) {
                         if calls { call }
-                        if hasBar { bar }
+                        if low { bar }
                     }
                 }
             }
         }
+        .background { GeometryReader { space in Color.clear.onChange(of: space.safeAreaInsets, initial: true) { _, now in edges = now } } }
+        .overlay { if let side, hasBar { rail(side) } }
         .onChange(of: foot, initial: true) { _, now in chats.bar(now) }
+        .onChange(of: edges) { Task { try? await Task.sleep(for: .milliseconds(400)); chats.edge(); KeptPage.turned() } }   // folded, or opened: the column moved, and the pages have to hear about it
         .onChange(of: phase) { _, now in
             if now == .background { typing = false }   // iOS takes the keyboard away then, without always saying so
             chats.edge()
@@ -164,16 +168,24 @@ struct MainView: View {
     }
 
     private var calls: Bool { talk.isOn && section != .desktop }   // the desktop has its own Mute and End
-    /// Ari's own screen slides its list over the bar. Open WebUI has a row of its own there, so the bar goes.
-    private var hasBar: Bool { section == nil ? chats.failed || chats.fills || !chats.sidebar : !ari.full && !typing }
-    private var hasFoot: Bool { calls || hasBar }
+    /// An iPhone Duo, folded and open sideways, or in Split View: the clock and the icons have a column on one side and the other side is free.
+    private var side: HorizontalEdge? {
+        if edges.trailing > 20, edges.leading < 4 { return .trailing }
+        if edges.leading > 20, edges.trailing < 4 { return .leading }
+        return nil
+    }
+    /// Ari's own screen slides its list over the bar. Open WebUI has a row of its own there, so the bar goes. In the column it stays, under the clock, and the keyboard is in the way of nothing.
+    private var hasBar: Bool { side != nil ? !ari.full : section == nil ? chats.failed || chats.fills || !chats.sidebar : !ari.full && !typing }
+    private var hasFoot: Bool { calls || low }
+    /// The bar at the bottom of the screen. In the column it stands there instead.
+    private var low: Bool { hasBar && side == nil }
     private static let barHeight = 54.0, callHeight = 45.0
     /// Into the space the iPhone keeps free around its home line. There's none on one with a Home button.
     private static var lower: Double {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return (scene?.keyWindow?.safeAreaInsets.bottom ?? 34) > 20 ? 18 : 0
     }
-    private var foot: Double { (hasBar ? Self.barHeight - Self.lower : 0) + (calls ? Self.callHeight : 0) }
+    private var foot: Double { (low ? Self.barHeight - Self.lower : 0) + (calls ? Self.callHeight : 0) }
 
     /// The chats and the sections: what's on the bar slides in from the side of its button, and what's in the list of chats comes up over the chats, like the inbox and dashboard always do. Each is one piece (`geometryGroup`), or SwiftUI moves parts of it on their own.
     private var front: some View {
@@ -260,27 +272,11 @@ struct MainView: View {
         return layout.bar.firstIndex(of: item).map { $0 + 1 } ?? 100 + (layout.more.firstIndex(of: item) ?? 0)
     }
 
+    private static let statusHeight = 196.0   // shortcut: iOS doesn't say how tall the clock and icons are, measure again if Apple changes them
+
     /// Like an iPhone's tab bar. It stays when a section slides in. Only the keyboard covers it.
     private var bar: some View {
-        HStack(spacing: 0) {
-            Button { ari.page = nil; if chats.own { chats.window("now") } else { chats.returnToChats() } } label: {
-                tab("Now", on: inNow, dot: !ari.approvals.isEmpty) { Image(systemName: inNow ? "house.fill" : "house") }
-            }
-            .accessibilityLabel(ari.approvals.isEmpty ? "Now" : "Now, \(ari.approvals.count) to approve")
-            .accessibilityAddTraits(inNow ? .isSelected : [])
-            Button(action: toChats) { tab("Chats", on: inChats) { Image(systemName: inChats ? "bubble.left.fill" : "bubble.left") } }
-                .accessibilityAddTraits(inChats ? .isSelected : [])
-            ForEach(layout.bar, id: \.self, content: button)
-            if !chats.own, section == nil {   // Open WebUI has no Talk button
-                Button { talk.open(in: chats.open) } label: { tab("Talk", on: false) { Image(systemName: "waveform") } }
-            }
-            if !others.isEmpty {
-                PopMenu(items: others) {
-                    tab("Tools", on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "square.grid.2x2") }
-                }
-                .accessibilityLabel("Tools")
-            }
-        }
+        HStack(spacing: 0) { tabs }
         .buttonStyle(.plain)
         .foregroundStyle(Color.dim)
         .padding(.horizontal, 8)
@@ -288,6 +284,42 @@ struct MainView: View {
         .padding(.bottom, -Self.lower)
         .background { Color.side.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+
+    /// The bar's buttons, for the bottom of the screen and for the column.
+    @ViewBuilder private var tabs: some View {
+        Button { ari.page = nil; if chats.own { chats.window("now") } else { chats.returnToChats() } } label: {
+            tab("Now", on: inNow, dot: !ari.approvals.isEmpty) { Image(systemName: inNow ? "house.fill" : "house") }
+        }
+        .accessibilityLabel(ari.approvals.isEmpty ? "Now" : "Now, \(ari.approvals.count) to approve")
+        .accessibilityAddTraits(inNow ? .isSelected : [])
+        Button(action: toChats) { tab("Chats", on: inChats) { Image(systemName: inChats ? "bubble.left.fill" : "bubble.left") } }
+            .accessibilityAddTraits(inChats ? .isSelected : [])
+        ForEach(layout.bar, id: \.self, content: button)
+        if !chats.own, section == nil {   // Open WebUI has no Talk button
+            Button { talk.open(in: chats.open) } label: { tab("Talk", on: false) { Image(systemName: "waveform") } }
+        }
+        if !others.isEmpty {
+            PopMenu(items: others, edge: side == .trailing ? .trailing : side == .leading ? .leading : .bottom) {
+                tab("Tools", on: current.map { layout.more.contains($0) } ?? false) { Image(systemName: "square.grid.2x2") }
+            }
+            .accessibilityLabel("Tools")
+        }
+    }
+
+    /// The bar in the column of the clock, at the bottom of it. The rest of the width has nothing in it, so touches go through to the screen.
+    private func rail(_ side: HorizontalEdge) -> some View {
+        VStack(spacing: 0) { tabs }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.dim)
+            .frame(width: side == .trailing ? edges.trailing : edges.leading)
+            .padding(.top, Self.statusHeight)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .background { Color.side.ignoresSafeArea(edges: .vertical) }
+            .overlay(alignment: side == .trailing ? .leading : .trailing) { Rectangle().fill(Color.line).frame(width: 1).ignoresSafeArea(edges: .vertical) }
+            .frame(maxWidth: .infinity, alignment: side == .trailing ? .trailing : .leading)
+            .ignoresSafeArea(.container, edges: .horizontal)
+            .ignoresSafeArea(.keyboard)
     }
 
     /// Only during a call, above the bar.
@@ -342,7 +374,7 @@ struct MainView: View {
             .padding(.bottom, 14)
             .overlay(alignment: .bottom) { Text(name).font(.system(size: 10.5, weight: .medium)).lineLimit(1).fixedSize() }
             .foregroundStyle(on ? Color.gold : Color.dim)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: side == nil ? .infinity : 58)
             .contentShape(Rectangle())
     }
 

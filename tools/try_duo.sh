@@ -38,7 +38,8 @@ start() {   # DEVICE NAME [PAGE]
   xcrun simctl terminate "$1" $bundle 2>/dev/null || true
   SIMCTL_CHILD_ARI_TRY=layout SIMCTL_CHILD_ARI_PAGE=${3:-} SIMCTL_CHILD_ARI_HOME="ari://pair?host=$at:8112&key=0000000000000000000000000000000000000000" \
     xcrun simctl launch --stderr="$PWD/$seen/$2.txt" "$1" $bundle
-  sleep 9
+  for _ in $(seq 20); do grep -q LAYOUT "$seen/$2.txt" 2>/dev/null && break; sleep 1; done
+  sleep 5   # the page loads, and App/TryLayout.swift opens its screen after 2
 }
 
 ready "$duo"
@@ -51,6 +52,11 @@ for pose in "close portrait" "close landscape" "open landscape" "open portrait";
   sleep 3
   duoctl screenshot "$seen/$name-chats.png"
   duoctl state | tee "$seen/$name-state.json"
+  # Tools, the last button: at the bottom of the column, or at the right end of the bar
+  read -r x y <<< "$(python3 -c 'import json, sys; w, h = json.load(open(sys.argv[1]))["sizePoints"]; print(*((w - 42, h - 63) if sys.argv[2] != "open-portrait" else (w - 70, h - 45)))' "$seen/$name-state.json" "$name")"
+  duoctl tap "$x" "$y" || true
+  sleep 2
+  duoctl screenshot "$seen/$name-tools.png"
   for page in inbox studio terminal; do
     start "$duo" "$name-$page" $page
     duoctl screenshot "$seen/$name-$page.png"
