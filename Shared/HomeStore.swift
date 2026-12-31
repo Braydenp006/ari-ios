@@ -7,6 +7,9 @@ enum HomeStore {
     private static let item: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "ari", kSecAttrAccount as String: "home"]
 
     static func load() -> Home? {
+        #if DEBUG
+        if let link = ProcessInfo.processInfo.environment["ARI_HOME"] { return Home(link: link) }   // tools/try_duo.sh
+        #endif
         var found: CFTypeRef?
         let query = item.merging([kSecReturnData as String: true]) { $1 }
         guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }

@@ -14,7 +14,7 @@ struct AriApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                if TryTerminal.wanted { TryTerminal() } else { first }
+                if TryTerminal.wanted { TryTerminal() } else if TryLayout.wanted { first.background { TryLayout() } } else { first }
                 #else
                 first
                 #endif
