@@ -299,11 +299,12 @@ public struct Approval: Decodable, Equatable, Identifiable, Sendable {
 
 /// What a message is about. The server decides (KINDS in approve/phone.py); the inbox shows them in this order.
 public enum NoticeKind: String, CaseIterable, Sendable {
-    case urgent, previews, security, shared, replies, tasks, updates, errands, messages
+    case urgent, agents, previews, security, shared, replies, tasks, updates, errands, messages
 
     public var name: String {
         switch self {
         case .urgent: "Urgent"
+        case .agents: "Specialized agents"
         case .previews: "Previews"
         case .security: "Hidden instructions"
         case .shared: "Things you shared"
