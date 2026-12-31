@@ -58,6 +58,7 @@ jobs:
           [ -z "${bad:-}" ]
       - name: Look at it on an iPhone Duo
         if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}   # never next to the signing keys: it runs somebody else's tool
+        timeout-minutes: 20   # so what it saw until then is still kept
         run: bash tools/try_duo.sh build/try/Build/Products/Debug-iphonesimulator/Ari.app build/seen
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
