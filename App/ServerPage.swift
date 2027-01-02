@@ -226,7 +226,7 @@ final class KeptPage: NSObject, ObservableObject {
     private var ends: [Date] = []   // when iOS ended it lately
     private var watching: NSKeyValueObservation?
     private var sizing: NSObjectProtocol?
-    private var size = 0.0, pace = 0.0
+    private var size = 0.0, pace = 0.0, feel = ""
     private let saver = Saver()
 
     private init(_ page: Ari.Page, _ home: Home) {
@@ -307,9 +307,9 @@ final class KeptPage: NSObject, ObservableObject {
     /// The pages make their own text bigger or smaller. The app's zoom would leave them narrower than the screen.
     private func resize() {
         let now = TextSize.now
-        guard size != now || pace != Pace.now else { return }
-        (size, pace) = (now, Pace.now)
-        let script = "window.ariBuild = 25; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script)"
+        guard size != now || pace != Pace.now || feel != Feel.script else { return }
+        (size, pace, feel) = (now, Pace.now, Feel.script)
+        let script = "window.ariBuild = 26; window.ariTop = \(Int(Self.clock)) || undefined; window.ariText = \(Int(now)); document.documentElement.style.setProperty('--zoom', \(now / 100)); \(Pace.script); \(Feel.script)"
         web.configuration.userContentController.removeAllUserScripts()
         web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web.evaluateJavaScript(script)
@@ -320,6 +320,7 @@ final class KeptPage: NSObject, ObservableObject {
         if said["drawn"] as? Bool == true { ready = true; waiting(Ari.shared.approvals.count) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
+        Feel.hear(said)
         if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
         if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
         if said["open"] as? String == "talk" { Talk.shared.open() }

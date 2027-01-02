@@ -42,7 +42,7 @@ final class Chats: NSObject, ObservableObject {
         web.navigationDelegate = self
         web.configuration.userContentController.add(Ear { [weak self] in if let open = $0 as? Bool { self?.sidebar = open } }, name: "ariSidebar")   // webui/loader.js
         web.configuration.userContentController.add(Ear { [weak self] in self?.hear($0) }, name: "ariApp")   // chat/web/ui.js
-        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 25", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
+        web.configuration.userContentController.addUserScript(WKUserScript(source: "window.ariBuild = 26", injectionTime: .atDocumentStart, forMainFrameOnly: true))   // what this app can do for it
         web.configuration.userContentController.addScriptMessageHandler(PhoneNotes { [weak self] in self?.own == true && self?.home.isChats(self?.web.url) == true }, contentWorld: .page, name: "ariNotes")   // chat/web/phone.js
         web.uiDelegate = self
         web.allowsLinkPreview = false   // holding a chat in the sidebar opens its menu (webui/loader.js)
@@ -111,7 +111,7 @@ final class Chats: NSObject, ObservableObject {
             list.move(to: 0, shade: 0, over: 0)
             bar(foot)
             UserDefaults.standard.set(main, forKey: "ownChats")
-            (sized, paced) = (0, 0)
+            (sized, paced, felt) = (0, 0, "")
             resize()
             talking(Talk.shared.isOn)
             waiting(Ari.shared.approvals.count)
@@ -122,6 +122,7 @@ final class Chats: NSObject, ObservableObject {
         if let page = said["inside"] as? String, inside != page { inside = page }
         if let edge = (said["list"] as? NSNumber)?.doubleValue, let shade = (said["shade"] as? NSNumber)?.doubleValue, let ms = (said["ms"] as? NSNumber)?.doubleValue { list.move(to: edge, shade: shade, over: ms / 1000) }
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
+        Feel.hear(said)
         if let title = said["approve"] as? String { Task { await Ari.shared.approve(titled: title) } }
         switch said["open"] as? String {
         case "talk": Talk.shared.open(in: open)
@@ -131,12 +132,16 @@ final class Chats: NSObject, ObservableObject {
         }
     }
 
-    private var sized = 0.0, paced = 0.0
+    private var sized = 0.0, paced = 0.0, felt = ""
     /// Ari's own screen does its own sizes.
     private func resize() {
         if own, paced != Pace.now {
             paced = Pace.now
             web.evaluateJavaScript("window.ariPace = \(paced)")
+        }
+        if own, felt != Feel.script {
+            felt = Feel.script
+            web.evaluateJavaScript(felt)
         }
         let now = TextSize.now
         guard own, sized != now else { return }

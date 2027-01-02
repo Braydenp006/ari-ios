@@ -251,3 +251,28 @@ enum Pace {
         "window.ariPace = \(now); if (!window.ariPacing) { window.ariPacing = true; for (const e of ['animationstart', 'transitionrun']) document.addEventListener(e, () => { for (const a of document.getAnimations()) if (a.playbackRate !== window.ariPace) a.playbackRate = window.ariPace }, true) }"
     }
 }
+
+/// How strong the light around a working agent is, how far buttons sink, and whether you feel taps. Settings has the choices, and the pages show them (feel.js).
+@MainActor
+enum Feel {
+    private static func picked(_ key: String, _ most: Int) -> Int { min(max(UserDefaults.standard.object(forKey: key) as? Int ?? 2, 0), most) }
+    private static var taps: Bool { UserDefaults.standard.object(forKey: "feel.taps") as? Bool ?? true }
+    static var script: String {
+        "window.ariFeel = { glow: \(picked("feel.glow", 3)), press: \(picked("feel.press", 2)), taps: \(taps) }; if (document.documentElement) window.ariFeels?.()"
+    }
+
+    /// What a page says: a new choice, or that something was pressed or finished.
+    static func hear(_ said: [String: Any]) {
+        if let glow = said["glow"] as? Int, 0 ... 3 ~= glow { UserDefaults.standard.set(glow, forKey: "feel.glow") }
+        if let press = said["press"] as? Int, 0 ... 2 ~= press { UserDefaults.standard.set(press, forKey: "feel.press") }
+        if let on = said["taps"] as? Bool { UserDefaults.standard.set(on, forKey: "feel.taps") }
+        guard taps, let tap = said["tap"] as? String else { return }
+        switch tap {
+        case "light": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case "click": UISelectionFeedbackGenerator().selectionChanged()
+        case "firm": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case "done": UINotificationFeedbackGenerator().notificationOccurred(.success)
+        default: break
+        }
+    }
+}
