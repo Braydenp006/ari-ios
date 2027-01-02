@@ -35,6 +35,7 @@ struct MainView: View {
     @State private var section: Ari.Page?
     @State private var below: Ari.Page?   // what the Inbox or Dashboard lies over, so it's still there when you put it away
     @State private var forward = true
+    @State private var growing: CGRect?   // the card the chat comes out of, when you tapped one
     @State private var sunk: CGFloat = 0   // how far your finger has pulled it down
     @State private var typing = false   // the keyboard is up
     @Namespace private var pill
@@ -75,6 +76,8 @@ struct MainView: View {
         .onChange(of: ari.page, initial: true) { _, now in
             guard now?.isSheet != true else { return }
             forward = place(now) >= place(tabbed)
+            growing = now == nil && section != nil && !still ? ari.grows : nil
+            ari.grows = nil
             Task {
                 try? await Task.sleep(for: .milliseconds(16))   // the one that leaves has to know the direction too, so the view is drawn with it first
                 guard ari.page == now else { return }
@@ -191,7 +194,7 @@ struct MainView: View {
                     .geometryGroup()
                     .offset(y: section == self.section && rises(section) ? sunk : 0)
                     .accessibilityHidden(section != self.section)
-                    .transition(rises(section) ? (still ? .opacity : .move(edge: .bottom)) : slide)
+                    .transition(growing.map { .asymmetric(insertion: .identity, removal: .opening(from: $0)) } ?? (rises(section) ? (still ? .opacity : .move(edge: .bottom)) : slide))
                     .zIndex(section.isPeek ? 3 : rises(section) ? 2 : 1)
                     .accessibilityAction(.escape) { ari.back() }
             }
@@ -212,7 +215,7 @@ struct MainView: View {
     }
 
     /// Where the chats are while a section from the bar is in front: a little away from its button, under it. All the way out, iOS throws away what's drawn of them, and they'd come back in pieces.
-    private var aside: CGFloat { still ? 0 : tabbed.map { rises($0) ? 0 : place($0) > 0 ? -0.3 : 0.3 } ?? 0 }
+    private var aside: CGFloat { still || ari.grows != nil || growing != nil ? 0 : tabbed.map { rises($0) ? 0 : place($0) > 0 ? -0.3 : 0.3 } ?? 0 }
 
     private var slide: AnyTransition {
         still ? AnyTransition.opacity : AnyTransition.asymmetric(insertion: .move(edge: forward ? .trailing : .leading), removal: .move(edge: forward ? .leading : .trailing))
@@ -392,5 +395,34 @@ struct PairView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.ground)
+    }
+}
+
+/// A screen with an opening in it, which grows from a card until the chats under it are all there is.
+private struct Opening: ViewModifier, Animatable {
+    let card: CGRect
+    var open: CGFloat
+    var animatableData: CGFloat { get { open } set { open = newValue } }
+
+    func body(content: Content) -> some View {
+        content.mask {
+            GeometryReader { space in
+                let all = space.frame(in: .global)
+                let from = card.offsetBy(dx: -all.minX, dy: -all.minY), whole = CGRect(origin: .zero, size: all.size)
+                let hole = CGRect(x: from.minX * (1 - open), y: from.minY * (1 - open), width: from.width + (whole.width - from.width) * open, height: from.height + (whole.height - from.height) * open)
+                Path { shape in
+                    shape.addRect(whole)
+                    if open > 0 { shape.addRoundedRect(in: hole, cornerSize: CGSize(width: 14, height: 14)) }
+                }
+                .fill(style: FillStyle(eoFill: true))
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
+private extension AnyTransition {
+    static func opening(from card: CGRect) -> AnyTransition {
+        .modifier(active: Opening(card: card, open: 1), identity: Opening(card: card, open: 0))
     }
 }

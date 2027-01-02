@@ -321,6 +321,11 @@ final class KeptPage: NSObject, ObservableObject {
         if let size = (said["size"] as? NSNumber)?.doubleValue, TextSize.range.contains(size) { UserDefaults.standard.set(size, forKey: TextSize.key) }
         if let pace = (said["pace"] as? NSNumber)?.doubleValue, Pace.range.contains(pace) { UserDefaults.standard.set(pace, forKey: Pace.key) }
         Feel.hear(said)
+        if let at = (said["grow"] as? [NSNumber])?.map(\.doubleValue), at.count == 4, at[2] > 0, at[3] > 0 {   // the link itself comes right after this (feel.js)
+            let card = web.convert(CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), to: nil)
+            Ari.shared.grows = card
+            Task { try? await Task.sleep(for: .seconds(1)); if Ari.shared.grows == card { Ari.shared.grows = nil } }
+        }
         if let window = said["open"] as? String, window == "webui" { Ari.shared.window = window }
         if said["open"] as? String == "bar" { Ari.shared.page = .arrange }
         if said["open"] as? String == "talk" { Talk.shared.open() }

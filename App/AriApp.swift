@@ -97,6 +97,7 @@ final class Ari: ObservableObject {
     @Published var window: String?       // what Settings opens on the chat page: Open WebUI
     @Published var scanning = false
     @Published var preview: PreviewID?
+    var grows: CGRect?                   // the agent's card that a chat opens out of, on the whole screen
     var tapped: Tapped?                  // the picture in a chat that a preview grows out of, if it started with one
 
     struct Tapped {
